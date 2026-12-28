@@ -59,13 +59,9 @@ const ManageNotificationsAdmin = () => {
     try {
       setActionLoading(id);
 
-      const token = localStorage.getItem("token");
-
-      await api.delete(`/api/notifications/${id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      // The HttpOnly session cookie is sent automatically by the axios instance
+      // (withCredentials); no Authorization header is needed.
+      await api.delete(`/api/notifications/${id}`);
 
       // Remove from UI
       setNotifications((prev) =>

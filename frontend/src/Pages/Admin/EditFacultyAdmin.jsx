@@ -17,7 +17,6 @@ const EditFacultyAdmin = () => {
   const [faculty, setFaculty] = useState(null); // for storing the faculty data which will come from api call
   const [showPassword, setShowPassword] = useState(false); //state for toggling password visibility
   const { facultyId } = useParams(); //this is state which knows which faculty to edit, it holds faculty id came from url
-  const token = localStorage.getItem("token"); //get token from localstorage
   const navigate = useNavigate(); //for navigating back to managefaculty page
   const {
     register,
@@ -28,20 +27,17 @@ const EditFacultyAdmin = () => {
 
   //useEffect for getting selected edit faculty details
   useEffect(() => {
-    //fetch the faculty details here (call api here)
+    //fetch the faculty details here (call api here). The HttpOnly session
+    //cookie is sent automatically by the axios instance (withCredentials).
     api
-      .get(`/api/faculties/${facultyId}/`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
+      .get(`/api/faculties/${facultyId}/`)
       .then((res) => {
         setFaculty(res.data);
       })
       .catch((err) => {
         showToast(getApiErrorMessage(err, "Could not load this faculty record."), "error");
       });
-  }, [facultyId, token]);
+  }, [facultyId]);
 
   //useEffect for changing the react hook form values
   useEffect(() => {

@@ -61,6 +61,26 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === "production";
 
+// Fail fast on a missing or placeholder JWT secret. Signing tokens with a
+// predictable secret is a complete authentication bypass, so this must be a
+// loud startup error rather than a silent misconfiguration.
+(() => {
+  const secret = process.env.JWT_SECRET;
+  const placeholders = new Set([
+    "your_jwt_secret_key",
+    "changeme",
+    "secret",
+    "test",
+    "",
+  ]);
+  if (!secret || placeholders.has(secret.trim().toLowerCase())) {
+    console.error(
+      "JWT_SECRET is not set or is still the example placeholder. Set a strong, random secret before starting the server."
+    );
+    if (isProduction) process.exit(1);
+  }
+})();
+
 // Build CORS origin allowlist from environment with safe local defaults
 const defaultOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
 if (process.env.SERVER_IP) {

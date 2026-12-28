@@ -406,7 +406,7 @@ export const fetchAllUsersForNotification = async (req, res) => {
 // Get all classes
 export const getAllClasses = async (req, res) => {
   try {
-    
+
     const classes = await sequelize.query("SELECT class_id as id, section as role   FROM classes WHERE course_id = :course_id", {
       replacements: { course_id: req.user.course_id },
       type: QueryTypes.SELECT
@@ -414,8 +414,12 @@ export const getAllClasses = async (req, res) => {
     });
     res.status(200).json(classes);
   } catch (error) {
-    console.log(error.message);
-    res.status(500).json({ message: error.message });
+    console.error("getAllClasses error:", error);
+    // Return a safe, generic message. The central errorResponseSanitizer would
+    // also rewrite a raw driver message on a 500, but answering with
+    // error.message here would leak SQL/driver detail if sanitising is ever
+    // bypassed, so keep the same safe pattern used across the controllers.
+    res.status(500).json({ success: false, message: "Something went wrong while processing your request." });
   }
 };
 //the notifications send by the logged-in user 
