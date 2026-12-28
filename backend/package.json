@@ -1,0 +1,47 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon app.js",
+    "test": "node --test tests/*.test.js",
+    "db:sqlite": "DB_DIALECT=sqlite node src/database/initDevDb.js",
+    "db:sqlite:reset": "DB_DIALECT=sqlite node src/database/initDevDb.js --force",
+    "dev:sqlite": "DB_DIALECT=sqlite nodemon app.js",
+    "start:sqlite": "DB_DIALECT=sqlite node app.js",
+    "test:sqlite": "DB_DIALECT=sqlite DB_STORAGE=./tests/.tmp/test.sqlite DB_SQLITE_RESET=1 node --test tests/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "body-parser": "^2.2.0",
+    "compression": "^1.8.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.3.1",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.1",
+    "multer": "^2.0.2",
+    "mysql2": "^3.15.3",
+    "nodemailer": "^8.0.2",
+    "pdfkit": "^0.17.2",
+    "sequelize": "^6.37.7",
+    "uuid": "^13.0.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "eslint": "^9.38.0",
+    "nodemon": "^3.1.10",
+    "prettier": "^3.6.2",
+    "sequelize-cli": "^6.6.3",
+    "sqlite3": "^5.1.7"
+  },
+  "type": "module"
+}

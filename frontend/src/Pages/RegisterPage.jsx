@@ -1,0 +1,205 @@
+import { useState, useEffect } from "react";
+import api from "../api/axios.js";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import ThemeButton from "../ui/Buttons/ThemeButton.jsx";
+import { getUserRole, saveUser } from "../utils/auth.js";
+import { getDashboardPath } from "../utils/roles.js";
+import { useForm } from "react-hook-form";
+import { Link, useNavigate } from "react-router-dom";
+import { getApiErrorMessage } from "../utils/apiError.js";
+
+function RegisterPage() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const role = getUserRole();
+
+    if (role) {
+      navigate(getDashboardPath(role));
+    }
+  }, [navigate]);
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    clearErrors,
+    formState: { errors },
+  } = useForm({
+    mode: "onSubmit",
+  });
+
+  const [showPassword, setShowPassword] = useState(false);
+
+  const onSubmit = async (data) => {
+    clearErrors();
+
+    try {
+      const res = await api.post("/api/auth/register", {
+        username: data.username,
+        password: data.password,
+        role_name: data.role_name,
+      });
+
+      saveUser({
+        role: res.data.role,
+        name: res.data.name,
+        course_id: res.data.course_id,
+      });
+
+      navigate(res.data.redirectTo);
+    } catch (err) {
+      const statusCode = err.response?.status;
+      if (statusCode === 400) {
+        setError("general", {
+          type: "manual",
+          message: getApiErrorMessage(err, "Registration failed"),
+        });
+      } else if (statusCode === 500) {
+        setError("general", {
+          type: "manual",
+          message: "Internal server error",
+        });
+      } else {
+        setError("general", {
+          type: "manual",
+          message: "Registration failed",
+        });
+      }
+    }
+  };
+
+  return (
+    <div className="wrapperDiv bg-[var(--login-bg-color)] dark:bg-gray-900 flex justify-center items-center min-h-screen w-full m-0">
+      <form id="registerForm" onSubmit={handleSubmit(onSubmit)}>
+        <div
+          className="loginContainer w-full bg-white dark:bg-gray-800 dark:text-white border-gray-200 p-5 rounded-xl shadow-lg justify-center items-center justify-items-center"
+        >
+          <div className="loginHeader justify-center items-center justify-items-center w-full m-2 mt-1">
+            <div className="loginTitleHeader flex w-full justify-between items-center">
+              <div
+                onClick={() => navigate("/LoginPage")}
+                className="loginBackButton p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5 text-gray-800 dark:text-white" />
+              </div>
+
+              <p className="loginTitle dark:text-white">Haramaya University Register</p>
+
+              <div className="loginThemeButton p-1 rounded-full cursor-pointer">
+                <ThemeButton />
+              </div>
+            </div>
+
+            <p className="loginInstruction text-gray-500 dark:text-gray-300 p-1">
+              Create an account to access the system
+            </p>
+          </div>
+
+          <div className="loginDetails justify-start items-center w-full m-2">
+            <p className="usernameLabel font-semibold text-sm my-1 dark:text-gray-200">
+              Username
+            </p>
+            <input
+              type="text"
+              className="usernameInput border-none w-full rounded-lg p-2 bg-[#f5f5f4] dark:bg-gray-700 dark:text-white placeholder-gray-500 my-1 focus:ring-2 focus:ring-blue-500 outline-none"
+              placeholder="Enter Your Username"
+              {...register("username", {
+                required: "Please Enter your Username.",
+                minLength: {
+                  value: 3,
+                  message: "Username must be at least 3 characters.",
+                },
+              })}
+            />
+            {errors.username && (
+              <p className="text-red-500 text-xs mt-1">
+                {errors.username.message}
+              </p>
+            )}
+
+            <p className="passwordLabel font-semibold text-sm my-1 dark:text-gray-200">
+              Password
+            </p>
+            <div className="relative w-full">
+              <input
+                type={showPassword ? "text" : "password"}
+                className="passwordInput border-none w-full rounded-lg p-2 bg-[#f5f5f4] dark:bg-gray-700 dark:text-white placeholder-gray-500 my-1 focus:ring-2 focus:ring-blue-500 outline-none"
+                placeholder="Enter Your Password"
+                {...register("password", {
+                  required: "Please Enter your Password.",
+                  minLength: {
+                    value: 6,
+                    message: "Password must be at least 6 characters.",
+                  },
+                })}
+              />
+
+              <button
+                type="button"
+                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-gray-600 dark:text-gray-300"
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? (
+                  <Eye className="w-5 h-5" />
+                ) : (
+                  <EyeOff className="w-5 h-5" />
+                )}
+              </button>
+            </div>
+            {errors.password && (
+              <p className="text-red-500 text-xs mt-1">
+                {errors.password.message}
+              </p>
+            )}
+
+            <p className="roleLabel font-semibold text-sm my-1 dark:text-gray-200">
+              Role
+            </p>
+            <select
+              className="roleSelect w-full rounded-lg p-2 bg-[#f5f5f4] dark:bg-gray-700 dark:text-white my-1 focus:ring-2 focus:ring-blue-500 outline-none"
+              {...register("role_name", {
+                required: "Please select a role.",
+              })}
+            >
+              <option value="" disabled>
+                Select your role
+              </option>
+              <option value="Admin">Admin</option>
+              <option value="Faculty">Faculty</option>
+              <option value="Student">Student</option>
+            </select>
+            {errors.role_name && (
+              <p className="text-red-500 text-xs mt-1">
+                {errors.role_name.message}
+              </p>
+            )}
+
+            {errors.general && (
+              <p className="text-red-500 text-sm mt-3 text-center">
+                {errors.general.message}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="signInButton bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold w-full rounded-lg p-2 mt-6"
+            >
+              Register
+            </button>
+          </div>
+
+          <div className="bottomDiv p-3">
+            <Link to="/LoginPage">
+              <span className="usernameLabel font-semibold text-sm my-1 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                Already have an account? Login
+              </span>
+            </Link>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default RegisterPage;
