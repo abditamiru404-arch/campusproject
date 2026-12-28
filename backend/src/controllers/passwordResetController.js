@@ -1,151 +1,190 @@
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { User } from "../model/User.js";
-import { Student } from "../model/Student.js";
-import { Faculty } from "../model/Faculty.js";
+import bcrypt from "bcrypt";
+import { User, Role } from "../model/index.js";
 import { Admin } from "../model/Admin.js";
+import { Faculty } from "../model/Faculty.js";
+import { Student } from "../model/Student.js";
+import { Registrar } from "../model/Registrar.js";
 import { sendEmail } from "../services/sendEmail.js";
-import bcrypt from "bcrypt"
+import {
+  issueToken,
+  lookupToken,
+  recordFailedAttempt,
+  consumeToken,
+  MAX_OTP_ATTEMPTS,
+} from "../services/resetTokenStore.js";
+
+/** Resolve the canonical role_name for a user, regardless of stored casing. */
+const resolveRoleName = async (user) => {
+  if (!user) return null;
+  if (!user.Role) {
+    await user.reload({ include: [{ model: Role, attributes: ["role_name"] }] });
+  }
+  return user.Role?.role_name || null;
+};
+
+/** Look up the profile table + email column for a user based on its role. */
+const resolveProfileEmail = async (user, roleName) => {
+  const name = String(roleName || "").trim().toLowerCase();
+  const byUserId = { where: { user_id: user.user_id } };
+  if (name === "admin") {
+    const profile = await Admin.findOne({ ...byUserId, attributes: ["email"] });
+    return profile?.email || null;
+  }
+  if (name === "faculty" || name === "department_head") {
+    const profile = await Faculty.findOne({ ...byUserId, attributes: ["email"] });
+    return profile?.email || null;
+  }
+  if (name === "student") {
+    const profile = await Student.findOne({ ...byUserId, attributes: ["email"] });
+    return profile?.email || null;
+  }
+  if (
+    name === "registrar" ||
+    name === "central_registrar" ||
+    name === "college_registrar"
+  ) {
+    const profile = await Registrar.findOne({ ...byUserId, attributes: ["email"] });
+    return profile?.email || null;
+  }
+  return null;
+};
 
 export const sendResetOTP = async (req, res) => {
   try {
-
     const { username } = req.body;
 
     if (!username) {
-      return res.status(400).json({
-        success: false,
-        message: "Username is required"
-      });
+      return res.status(400).json({ success: false, message: "Username is required" });
     }
 
-    const user = await User.findOne({ where: { username } });
+    const user = await User.findOne({
+      where: { username: String(username).trim() },
+      include: [{ model: Role, attributes: ["role_name"] }],
+    });
+
+    // Never reveal whether a username exists: always answer the same way and
+    // only actually send the email when the account and email are found.
+    const generic = {
+      success: true,
+      message: "If an account with that username exists, a reset code has been sent to its registered email.",
+    };
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found"
-      });
+      return res.json(generic);
     }
 
-    let email = null;
-
-    // role_id example
-    // 1 = Admin
-    // 2 = Faculty
-    // 3 = Student
-
-    if (user.role_id === "ROLE001") {
-      const admin = await Admin.findOne({ where: { user_id:user.user_id } });
-      email = admin?.email;
-    }
-
-    if (user.role_id === "ROLE002") {
-      const faculty = await Faculty.findOne({ where: {user_id:user.user_id } });
-      email = faculty?.email;
-    }
-
-    if (user.role_id === "ROLE003") {
-      const student = await Student.findOne({ where: {user_id:user.user_id } });
-      email = student?.email;
-    }
+    const roleName = await resolveRoleName(user);
+    const email = await resolveProfileEmail(user, roleName);
 
     if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: "Email not found"
-      });
+      // Account exists but has no reachable email — answer the same generic
+      // success so we do not confirm the account or leak its state.
+      return res.json(generic);
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Cryptographically secure 6-digit OTP (unlike Math.random).
+    const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
 
-    await sendEmail(
-      email,
-      "Password Reset OTP",
-      `Your OTP is: ${otp}`
-    );
+    try {
+      await sendEmail(email, "Password Reset OTP", `Your OTP is: ${otp}`);
+    } catch (sendErr) {
+      console.error("Password reset email send failed:", sendErr);
+      return res
+        .status(503)
+        .json({ success: false, message: "The reset email could not be sent. Please try again later." });
+    }
 
     const otpHash = await bcrypt.hash(otp, 10);
     const token = jwt.sign(
-      { username, otpHash },
+      { uid: user.user_id, username: user.username, otpHash },
       process.env.JWT_SECRET,
       { expiresIn: "10m" }
     );
 
-    res.json({
-      success: true,
-      message: "OTP sent to registered email",
-      token
-    });
+    issueToken(token, otpHash);
 
+    // The token is intentionally NOT returned in the body — it is only needed
+    // if email delivery is broken; returning it would defeat the email step.
+    return res.json(generic);
   } catch (error) {
-
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-
+    console.error("Send reset OTP error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Something went wrong while processing your request." });
   }
 };
 
 export const verifyOTPAndResetPassword = async (req, res) => {
-
   try {
-
     const { token, otp, newPassword } = req.body;
 
     if (!token || !otp || !newPassword) {
       return res.status(400).json({
         success: false,
-        message: "token, otp, and newPassword are required"
+        message: "token, otp, and newPassword are required",
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Validate the JWT first; a malformed/expired token is not a "wrong OTP".
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      if (err.name === "TokenExpiredError") {
+        return res.status(400).json({ success: false, message: "OTP expired" });
+      }
+      return res.status(400).json({ success: false, message: "Invalid or expired reset token" });
+    }
 
-    const isMatch = await bcrypt.compare(String(otp), decoded.otpHash || "");
+    const { state, entry } = lookupToken(token);
+    if (state !== "ok") {
+      // Unknown, already-used, or expired token — treat as invalid without
+      // distinguishing which, to avoid leaking token state.
+      return res.status(400).json({ success: false, message: "Invalid or expired reset token" });
+    }
+
+    if (entry.attempts >= MAX_OTP_ATTEMPTS) {
+      return res.status(429).json({
+        success: false,
+        message: "Too many attempts for this reset code. Please request a new one.",
+      });
+    }
+
+    const isMatch = await bcrypt.compare(String(otp), entry.otpHash);
     if (!isMatch) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid OTP"
-      });
+      const updated = recordFailedAttempt(token);
+      if (!updated) {
+        // Reached the attempt cap on this failure — the token is now invalid.
+        return res.status(429).json({
+          success: false,
+          message: "Too many attempts for this reset code. Please request a new one.",
+        });
+      }
+      return res.status(400).json({ success: false, message: "Invalid OTP" });
     }
 
-    const user = await User.findOne({
-      where: { username: decoded.username }
-    });
+    // Single-use: consume the token immediately on a correct OTP.
+    consumeToken(token);
 
+    const user = await User.findOne({ where: { username: decoded.username } });
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found"
-      });
+      return res.status(404).json({ success: false, message: "User not found" });
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-
     user.password = hashedPassword;
-
     await user.save();
 
-    res.json({
-      success: true,
-      message: "Password updated successfully"
-    });
-
+    return res.json({ success: true, message: "Password updated successfully" });
   } catch (error) {
-
     if (error.name === "TokenExpiredError") {
-      return res.status(400).json({
-        success: false,
-        message: "OTP expired"
-      });
+      return res.status(400).json({ success: false, message: "OTP expired" });
     }
-
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-
+    console.error("Verify OTP / reset password error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Something went wrong while processing your request." });
   }
-
 };
