@@ -27,13 +27,11 @@ api.interceptors.request.use((config) => {
     config.headers["X-Request-Id"] = createRequestId();
   }
 
-  // The SIS authenticates with the httpOnly cookie; a few pages still keep a
-  // bearer token in localStorage. Send it when it exists so those flows keep
-  // working — the backend prefers the cookie.
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
-  if (token && !config.headers.Authorization) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  // Authentication relies solely on the HttpOnly session cookie, which axios
+  // sends automatically because `withCredentials: true`. We deliberately do NOT
+  // attach a `Authorization: Bearer` header from localStorage: the token would
+  // be readable by any script (XSS) and defeat the HttpOnly protection the
+  // cookie is meant to provide. `sendToLogin` below clears any stale entry.
   return config;
 });
 

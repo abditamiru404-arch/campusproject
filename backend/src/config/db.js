@@ -42,6 +42,33 @@ if (isSqlite) {
     acquire: 30000,
     idle: 10000,
   };
+
+  // TLS for MySQL. Managed databases (Aiven, RDS, Cloud SQL, …) usually
+  // require ssl-mode=REQUIRED and reject plaintext connections, so SSL is
+  // opt-out, not opt-in.
+  //
+  //   DB_SSL_MODE = REQUIRED | VERIFY_CA | VERIFY_IDENTITY (default REQUIRED)
+  //   DB_SSL_CA   = path to a CA bundle for VERIFY_CA / VERIFY_IDENTITY
+  //
+  // Aiven-style hosts present a certificate for *.h.aivencloud.com; for
+  // VERIFY_IDENTITY also set DB_SSL_SERVER_NAME (defaults to DB_HOST).
+  const sslMode = (process.env.DB_SSL_MODE || "REQUIRED").toUpperCase();
+  const sslOptions = {};
+
+  if (sslMode !== "DISABLED") {
+    sslOptions.rejectUnauthorized = sslMode !== "REQUIRED";
+
+    if (process.env.DB_SSL_CA) {
+      // Read the CA bundle at startup so a bad path fails loudly here, not on
+      // the first authenticated query.
+      const fs = await import("fs");
+      sslOptions.ca = fs.readFileSync(process.env.DB_SSL_CA);
+    }
+    if (sslMode === "VERIFY_IDENTITY") {
+      sslOptions.servername = process.env.DB_SSL_SERVER_NAME || process.env.DB_HOST;
+    }
+    options.dialectOptions = { ...options.dialectOptions, ssl: sslOptions };
+  }
 }
 
 export const sequelize = isSqlite

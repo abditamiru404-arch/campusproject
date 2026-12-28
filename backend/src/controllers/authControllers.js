@@ -1,7 +1,9 @@
 // src/controllers/authController.js
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
+import { Sequelize } from "sequelize";
 import { User, Role, Admin, Faculty, Student, Registrar, College, Department } from "../model/index.js";
+import { isSelfServiceRole } from "../policies/registrationPolicy.js";
 
 export const login = async (req, res) => {
   try {
@@ -217,14 +219,24 @@ export const register = async (req, res) => {
       return res.status(400).json({ message: "Username, password, and role are required" });
     }
 
-    if (role_name === "Admin") {
-      return res.status(403).json({ message: "Public registration for Administrator role is disabled for security." });
+    const requestedRole = String(role_name || "").trim().toLowerCase();
+
+    if (!isSelfServiceRole(requestedRole)) {
+      return res.status(403).json({
+        success: false,
+        code: "REGISTRATION_NOT_ALLOWED",
+        message:
+          "Self-registration is only available for student and faculty accounts. Please contact an administrator to create other account types.",
+      });
     }
 
-    // Find the role by role_name
-    const role = await Role.findOne({ where: { role_name } });
+    // Find the role by role_name (case-insensitive — the codebase uses both
+    // "Admin" and "admin" spellings across seeders, controllers and redirects).
+    const role = await Role.findOne({
+      where: Sequelize.where(Sequelize.fn("LOWER", Sequelize.col("role_name")), requestedRole),
+    });
     if (!role) {
-      return res.status(400).json({ message: "Invalid role name" });
+      return res.status(400).json({ success: false, message: "Invalid role name" });
     }
 
     // Check if user already exists
