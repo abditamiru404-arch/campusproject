@@ -135,6 +135,7 @@ See [test accounts](docs/testing/TEST_ACCOUNTS.md) for disposable development cr
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database & Normalization](docs/DATABASE.md)
+- [Actor Sequence Diagrams](docs/SEQUENCE_DIAGRAMS.md)
 - [Project and workflow guide](docs/PROJECT_DOCUMENT.md)
 - [Business logic](docs/BUSINESS_LOGIC.md)
 - [Features and modules](docs/FEATURES_MODULES.md)

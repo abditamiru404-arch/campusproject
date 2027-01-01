@@ -58,6 +58,7 @@ The final project includes:
 
 - [Architecture](ARCHITECTURE.md): request flow, layers, integrations, and security boundaries.
 - [Database & Normalization](DATABASE.md): ER diagram, 1NF/2NF/3NF normalization, and table inventory.
+- [Actor Sequence Diagrams](SEQUENCE_DIAGRAMS.md): per-actor end-to-end request and authorization flows.
 - [Business logic](BUSINESS_LOGIC.md): workflow rules and state transitions.
 - [Features and modules](FEATURES_MODULES.md): API and frontend module reference.
 - [Technical guide](TECHNICAL_DOCUMENT.md): setup, configuration, API conventions, and verification.
