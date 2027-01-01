@@ -1,5 +1,7 @@
 # System Architecture
 
+> Developed as an academic project at Haramaya University by Mammazeyin Tadesse (0696/15), Abdi Tamiru (0012/15), Abel Asfawu (0060/15) and Leta Shambe (0667/15).
+
 ## Overview
 
 Haramaya University SIS is a full-stack monorepo with a React single-page application and an Express REST API.
@@ -48,6 +50,8 @@ The main layers are:
 ### Database
 
 The project contains both the original `src/model` tree and the newer `src/models` tree used by the SIS services. Migrations live in `src/migrations`. MySQL is the shared/production option; SQLite is supported for local development and isolated tests.
+
+See [Database Design, Architecture & Normalization](DATABASE.md) for the entity-relationship diagram, 1NF/2NF/3NF normalization breakdown, and table inventory.
 
 ### Integrations
 

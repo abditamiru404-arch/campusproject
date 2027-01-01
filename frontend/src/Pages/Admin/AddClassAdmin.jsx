@@ -132,7 +132,7 @@ const AddClassAdmin = () => {
                 required: "Semester is required",
               })}
             >
-              <option value="" selected disabled>
+              <option value="" disabled>
                 {selectedYear ? "Select semester" : "Select year first"}
               </option>
               {currentSemesters.map((sem) => (
@@ -155,7 +155,7 @@ const AddClassAdmin = () => {
                 required: "Section is required",
               })}
             >
-              <option value="" selected disabled>
+              <option value="" disabled>
                 Select section
               </option>
               <option value="A">A</option>
@@ -175,7 +175,7 @@ const AddClassAdmin = () => {
                 required: "Academic year is required",
               })}
             >
-              <option value="" selected disabled>
+              <option value="" disabled>
                 Select academic year
               </option>
               <option value="2025-26">2025-26</option>
@@ -204,7 +204,7 @@ const AddClassAdmin = () => {
                 required: "Class Mentor is Required",
               })}
             >
-              <option value="" selected disabled>
+              <option value="" disabled>
                 Select Class Mentor
               </option>
               {faculties.map((faculty) => (

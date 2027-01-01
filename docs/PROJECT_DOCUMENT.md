@@ -1,5 +1,7 @@
 # Project Guide: Haramaya University SIS
 
+> Developed as an academic project at Haramaya University by Mammazeyin Tadesse (0696/15), Abdi Tamiru (0012/15), Abel Asfawu (0060/15) and Leta Shambe (0667/15).
+
 ## Purpose
 
 The Student Information System replaces disconnected academic records with a unified, role-aware web application. It supports institutional governance, student enrollment, teaching workflows, assessment, financial records, and communication.
@@ -55,6 +57,7 @@ The final project includes:
 ## Documentation map
 
 - [Architecture](ARCHITECTURE.md): request flow, layers, integrations, and security boundaries.
+- [Database & Normalization](DATABASE.md): ER diagram, 1NF/2NF/3NF normalization, and table inventory.
 - [Business logic](BUSINESS_LOGIC.md): workflow rules and state transitions.
 - [Features and modules](FEATURES_MODULES.md): API and frontend module reference.
 - [Technical guide](TECHNICAL_DOCUMENT.md): setup, configuration, API conventions, and verification.

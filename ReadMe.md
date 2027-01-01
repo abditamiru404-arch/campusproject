@@ -2,6 +2,8 @@
 
 A full-stack Student Information System for academic and administrative workflows.
 
+> Developed as an academic project at Haramaya University by Mammazeyin Tadesse (0696/15), Abdi Tamiru (0012/15), Abel Asfawu (0060/15) and Leta Shambe (0667/15).
+
 The repository contains two applications:
 
 - `backend/`: Node.js, Express 5, Sequelize, and a relational database.
@@ -22,24 +24,46 @@ The backend remains the authority for authentication and authorization. Frontend
 ## Repository layout
 
 ```text
-backend/
-  app.js                 Express entry point and route registration
-  src/config/            Database and Sequelize configuration
-  src/controllers/       Request handlers and academic/financial workflows
-  src/middleware/        Authentication, authorization, validation, and errors
-  src/model/             Legacy Sequelize models and associations
-  src/models/            Newer SIS model definitions
-  src/routes/            HTTP route modules
-  src/services/          Reusable domain services
-  src/migrations/        Sequelize migrations
-  tests/                 Backend and SQLite regression tests
-frontend/
-  src/api/               Axios client and API-specific clients
-  src/Pages/             Role-based and shared page modules
-  src/routes/            Protected route guard
-  src/utils/             Session, role, and error helpers
-  scripts/               Route, rendering, authentication, and UI checks
-docs/                    Architecture, project, technical, and testing guides
+college_ERP_system/
+├── backend/
+│   ├── app.js                     Express 5 entry point, middleware pipeline, route mounting
+│   ├── package.json               Backend scripts (start, dev, db:sqlite, test, test:sqlite)
+│   ├── .env.example               Backend environment template (MySQL/SQLite, JWT, CORS, SMTP)
+│   ├── src/
+│   │   ├── config/                Sequelize CLI config (config.cjs) and DB connector (db.js)
+│   │   ├── controllers/           39 domain & workflow controllers
+│   │   ├── database/              SQLite dev initializer (initDevDb.js) & 3NF seeder (seedPhase1.js)
+│   │   ├── middleware/            Auth, role/scope guards, term lock, validation, error sanitizer
+│   │   ├── migrations/            40 versioned Sequelize migrations (ERP + 3NF SIS + cost sharing)
+│   │   ├── model/                 42 core & extended Sequelize models + associations
+│   │   ├── models/                16 modular 3NF SIS models
+│   │   ├── routes/                37 Express REST route modules
+│   │   └── services/              11 reusable domain services (enrollment, teaching, fees, etc.)
+│   └── tests/                     Backend & SQLite integration/security test suites
+├── frontend/
+│   ├── index.html                 SPA HTML entry
+│   ├── vite.config.js             Vite config, dev API proxy, chunking, preview host rules
+│   ├── package.json               Frontend scripts (dev, build, lint, smoke, test, verify)
+│   ├── scripts/                   Route audit, render smoke, auth, cost-sharing, and actor checks
+│   └── src/
+│       ├── App.jsx                Public, shared, and role-protected route definitions
+│       ├── api/                   Axios client (cookie credentials, correlation IDs, error mapping)
+│       ├── Components/            Shared layout, sidebar, hierarchy tree, and navigation UI
+│       ├── context/               Auth/UI contexts (theme, sidebar, toast, confirmation)
+│       ├── hooks/                 Custom React hooks
+│       ├── Pages/                 Role-based pages (Admin, Registrar, DepartmentHead, Faculty, Student, CostSharing)
+│       ├── routes/                ProtectedRoute session verifier
+│       ├── ui/                    Reusable buttons, cards, inputs, tables, modals, templates
+│       └── utils/                 Role normalization, session storage, API error helpers
+└── docs/
+    ├── ARCHITECTURE.md            System layers, request pipeline, integrations, security boundaries
+    ├── DATABASE.md                Database ER diagram, 1NF/2NF/3NF normalization, model inventory
+    ├── BUSINESS_LOGIC.md          Domain rules and workflow state transitions
+    ├── FEATURES_MODULES.md        API endpoint prefixes and frontend module catalog
+    ├── PROJECT_DOCUMENT.md        Project overview, roles, workflows, and deliverables
+    ├── TECHNICAL_DOCUMENT.md      Environment configuration, API conventions, and verification
+    ├── testing/TEST_ACCOUNTS.md   Seeded local evaluation accounts
+    └── audits/                    Historical audit & gap analysis reports
 ```
 
 ## Requirements
@@ -110,6 +134,7 @@ See [test accounts](docs/testing/TEST_ACCOUNTS.md) for disposable development cr
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Database & Normalization](docs/DATABASE.md)
 - [Project and workflow guide](docs/PROJECT_DOCUMENT.md)
 - [Business logic](docs/BUSINESS_LOGIC.md)
 - [Features and modules](docs/FEATURES_MODULES.md)
