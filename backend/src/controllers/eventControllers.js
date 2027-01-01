@@ -14,10 +14,8 @@ export const createEvent = async (req, res) => {
       attendees,
     } = req.body;
 
-    console.log("BODY:", req.body);
 
     const course_id = req.user.course_id;
-    console.log("COURSE:", course_id);
 
     // 🔥 Convert attendees to number
     attendees = attendees ? parseInt(attendees) : 0;
@@ -89,7 +87,6 @@ export const createEvent = async (req, res) => {
 export const getEventsByCourse = async (req, res) => {
   try {
     const course_id = req.user.course_id;
-    console.log(course_id);
     const events = await Event.findAll({
       where: { course_id },
       order: [["event_date", "ASC"]],
@@ -100,7 +97,7 @@ export const getEventsByCourse = async (req, res) => {
 
     res.status(200).json(events);
   } catch (err) {
-    console.log(err);
+    console.error(err);
     res.status(500).json({ error: err.message });
   }
 };

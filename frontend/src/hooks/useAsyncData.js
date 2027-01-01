@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Single, consistent data-loading hook.
+ * Load data with stale-request and unmount protection.
  *
- * Why: every page previously hand-rolled `useEffect` + three `useState` calls
- * and each one behaved slightly differently — some swallowed errors with
- * `console.log`, some never cleared the error, some state-set after unmount.
- * This keeps the existing `api` axios instance as the fetcher (no new data
- * layer, no new state library) and only standardises the lifecycle.
- *
- * @param {() => Promise<any>} fetcher  must return the value to store
- * @param {Array} deps                  re-fetch trigger list
+ * @param {() => Promise<any>} fetcher Returns the value to store.
+ * @param {Array} deps Re-fetch trigger list.
  */
 export const useAsyncData = (fetcher, deps = []) => {
   const [data, setData] = useState(null);

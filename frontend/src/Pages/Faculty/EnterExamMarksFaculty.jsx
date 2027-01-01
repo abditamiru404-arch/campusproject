@@ -22,9 +22,6 @@ const EnterExamMarksFaculty = () => {
   const [exams, setExams] = useState([]);
   const [marks, setMarks] = useState({});
   const [result, setResult] = useState(null);
-  // Loading the dropdowns can fail (closed term, no sections, network). Each
-  // failure used to be swallowed with console.error, leaving an empty select
-  // and no explanation. The message is now shown to the user.
   const [loadError, setLoadError] = useState("");
 
   // =============================

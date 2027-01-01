@@ -1,16 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 
-/**
- * Accessible confirmation dialog.
- *
- * Improvements over the original:
- *  • focus moves to the *cancel* action on open (safe default) and returns to
- *    the previously focused element on close
- *  • Esc closes, backdrop click closes, content clicks do not
- *  • `aria-describedby` + unique ids so multiple dialogs never collide
- *  • configurable confirm label / tone, and a busy state for async actions
- *  • renders through a fixed overlay that fits small viewports (max-h + scroll)
- */
+/** Accessible confirmation dialog with focus restoration and async busy state. */
 const ConfirmDialog = ({
   isOpen,
   title,

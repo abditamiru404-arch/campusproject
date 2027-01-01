@@ -3,20 +3,7 @@ import { Plus } from "lucide-react";
 import PageHeader from "../common/PageHeader";
 import { SearchField } from "../common/TableControls";
 
-/**
- * List-page shell used by the Admin management screens.
- *
- * Same public API as before (`user`, `desc`, `searchDesc`, `addLink`,
- * `searchTerm`, `setSearchTerm`, `children`) so every existing page keeps
- * working, but the layout now comes from the shared design system:
- *   · consistent page header + breadcrumb-free title block
- *   · a 40px-tall search field that no longer collapses on narrow screens
- *   · the "Add" action is a proper labelled button instead of a submit button
- *     nested inside a <Link> (which confused keyboard users and produced
- *     implicit submits)
- *   · the content card is responsive: horizontal table scroll happens inside
- *     the card, never across the page.
- */
+/** Shared list-page shell for administrative management screens. */
 const ManageUserTemplateAdmin = ({
   user,
   desc,

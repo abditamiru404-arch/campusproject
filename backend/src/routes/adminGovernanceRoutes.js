@@ -24,6 +24,7 @@ const provisionUserSchema = z.object({
   scope_type: z.enum(["CENTRAL", "COLLEGE"]).optional(),
   college_id: z.string().trim().optional().nullable(),
   department_id: z.string().trim().optional().nullable(),
+  course_id: z.string().trim().optional().nullable(),
 });
 
 const statusSchema = z.object({

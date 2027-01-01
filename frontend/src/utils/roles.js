@@ -1,16 +1,4 @@
-/**
- * Role normalisation — one vocabulary for the whole frontend.
- *
- * The backend issues role names from `roles.role_name` and the legacy codebase
- * mixes casings (`Faculty` vs `faculty`, `DepartmentHead` vs `department_head`)
- * plus three registrar variants. Every frontend guard used to re-implement its
- * own string comparison, which is why `allowedRole="Registrar"` rejected
- * `central_registrar` users and registrar/department-head accounts could end up
- * with an empty navigation.
- *
- * `normalizeRole` collapses all of them into a stable canonical form. Keep this
- * list in sync with `backend/src/middleware/scopeMiddleware.js`.
- */
+/** Canonical frontend role names and aliases shared by route guards. */
 
 export const ROLES = {
   ADMIN: "admin",
@@ -20,9 +8,7 @@ export const ROLES = {
   DEPARTMENT_HEAD: "department_head",
   FACULTY: "faculty",
   STUDENT: "student",
-  // Cost-sharing module: the backend authorises this role to manage agreements
-  // and clearance (`MANAGER_ROLES` in costSharingController). No account holds
-  // it in the seeded data yet, so the panel is reachable only once one exists.
+  // Cost-sharing and clearance manager role.
   FINANCE_OFFICER: "finance_officer",
 };
 

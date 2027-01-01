@@ -1,10 +1,12 @@
 import express from "express";
 import { z } from "zod";
-import { authMiddleware, adminMiddleware, isCollegeRegistrar } from "../middleware/authMiddleware.js";
+import { authMiddleware, adminMiddleware } from "../middleware/authMiddleware.js";
+import { requireRoles } from "../middleware/scopeMiddleware.js";
 import { validateBody } from "../middleware/validate.js";
 import { getSemesters, createSemester, updateSemester, activateSemester, closeSemester } from "../controllers/semesterController.js";
 
 const router = express.Router();
+const semesterManager = requireRoles("Admin", "Registrar");
 
 const createSemesterSchema = z.object({
   academic_year: z.string().trim().min(4, "Academic year is required (e.g. 2026-2027)"),
@@ -26,7 +28,7 @@ const updateSemesterSchema = z.object({
 router.get("/", authMiddleware, getSemesters);
 router.post("/", authMiddleware, adminMiddleware, validateBody(createSemesterSchema), createSemester);
 router.put("/:id", authMiddleware, adminMiddleware, validateBody(updateSemesterSchema), updateSemester);
-router.patch("/:id/activate", authMiddleware, activateSemester);
-router.patch("/:id/close", authMiddleware, closeSemester);
+router.patch("/:id/activate", authMiddleware, semesterManager, activateSemester);
+router.patch("/:id/close", authMiddleware, semesterManager, closeSemester);
 
 export default router;

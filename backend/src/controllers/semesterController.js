@@ -1,6 +1,6 @@
 import { sequelize } from "../config/db.js";
 import { Semester, AuditLog } from "../model/index.js";
-import { isCollegeRegistrar, isCentralRegistrar } from "../middleware/scopeMiddleware.js";
+import { isAdminUser, isCollegeRegistrar, isCentralRegistrar } from "../middleware/scopeMiddleware.js";
 
 const logSemesterAudit = async (actorUserId, actorRole, action, targetId, details) => {
   try {
@@ -112,9 +112,8 @@ export const activateSemester = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Check role: Admin, Central Registrar, or College Registrar can activate semesters
-    const userRole = req.user?.role;
-    const isAdmin = userRole === "Admin";
+    // Keep the controller check as defense in depth when called outside the router.
+    const isAdmin = isAdminUser(req.user);
     const isCentral = isCentralRegistrar(req.user);
     const isCollegeReg = isCollegeRegistrar(req.user);
 
@@ -148,8 +147,7 @@ export const closeSemester = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const userRole = req.user?.role;
-    const isAdmin = userRole === "Admin";
+    const isAdmin = isAdminUser(req.user);
     const isCentral = isCentralRegistrar(req.user);
     const isCollegeReg = isCollegeRegistrar(req.user);
 

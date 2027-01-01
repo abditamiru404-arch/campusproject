@@ -5,6 +5,7 @@ import { Subject } from "../model/Subject.js";
 import { Faculty } from "../model/Faculty.js";
 import { sequelize } from "../config/db.js";
 import { Student } from "../model/Student.js";
+import { isFacultyUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 import { Op, fn, col, where } from "sequelize";
 import {
   getCurrentAcademicYear,
@@ -24,7 +25,6 @@ export const createTimetableEntry = async (req, res) => {
       end_time,
     } = req.body;
 
-    console.log("Received data:", req.body);
     const course_id = req.user.course_id;
     const course = course_id.replace(/\d/g, "");
     const schedule_id = `SCHD-${Date.now()}-${course}`;
@@ -148,7 +148,7 @@ export const getTimetable = async (req, res) => {
     // ===============================
     // FACULTY
     // ===============================
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const faculty = await Faculty.findOne({
         where: { user_id: uid }
       });
@@ -173,7 +173,7 @@ export const getTimetable = async (req, res) => {
     
     // STUDENT
     
-    else if (role === "Student") {
+    else if (isStudentUser(req.user)) {
       const student = await Student.findOne({
         where: { user_id: uid }
       });
@@ -388,7 +388,7 @@ export const getSubject = async (req, res) => {
     });
     res.status(200).json(subjects);
   } catch (error) {
-    console.log(error.message);
+    console.error(error);
     res.status(500).json({ message: "Server error", error: error.message });
   }
 };
@@ -402,7 +402,7 @@ export const getFaculty = async (req, res) => {
     });
     res.status(200).json(faculties);
   } catch (error) {
-    console.log(error.message);
+    console.error(error);
     res.status(500).json({ message: "Server error", error: error.message });
   }
 };

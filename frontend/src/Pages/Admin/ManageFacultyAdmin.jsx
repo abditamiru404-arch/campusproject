@@ -14,15 +14,7 @@ import { getApiErrorMessage } from "../../utils/apiError";
 import { useConfirm } from "../../context/ConfirmContext";
 import { useToast } from "../../context/ToastContext";
 
-/**
- * Manage faculty.
- *
- * Two different destructive operations used to be labelled identically with
- * `window.confirm`: "deactivate" (PUT active-inactive) and "delete"
- * (DELETE, which permanently removes the faculty row *and* the login account).
- * They are now clearly distinguished, both routed through the shared
- * ConfirmDialog with explicit consequences in the message.
- */
+/** Faculty management with distinct deactivate and permanent-delete confirmations. */
 const ManageFacultyAdmin = () => {
   const navigate = useNavigate();
   const { showConfirm } = useConfirm();

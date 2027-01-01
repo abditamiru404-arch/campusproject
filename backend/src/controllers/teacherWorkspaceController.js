@@ -341,6 +341,32 @@ export const saveSectionAttendance = async (req, res) => {
     const { session_date, entries } = req.body;
     const classId = `SEC_${section.section_id}`;
 
+    const roster = await Enrollment.findAll({
+      where: { section_id: section.section_id, status: { [Op.in]: ["Enrolled", "Completed"] } },
+      attributes: ["student_id"],
+      transaction: t,
+    });
+    const validStudentIds = new Set(roster.map((enrollment) => String(enrollment.student_id)));
+    const seenStudentIds = new Set();
+    for (const item of entries) {
+      const studentId = String(item.student_id);
+      if (!validStudentIds.has(studentId)) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Student ${item.student_id} does not belong to this section`,
+        });
+      }
+      if (seenStudentIds.has(studentId)) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Student ${item.student_id} appears more than once in the attendance payload`,
+        });
+      }
+      seenStudentIds.add(studentId);
+    }
+
     for (const item of entries) {
       const existing = await Attendance.findOne({
         where: {

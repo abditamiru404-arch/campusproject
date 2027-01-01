@@ -8,18 +8,7 @@ import {
 import ThemeButton from "../ui/Buttons/ThemeButton";
 import { BRANDING } from "../config/branding";
 
-/**
- * Public landing page.
- *
- * Previously used `w-screen` (100vw), which produces horizontal overflow
- * whenever a vertical scrollbar is present, plus a chain of scale/opacity
- * entrance animations. This version keeps a single, calm layout with:
- *   • a real institutional header and role-based entry points
- *   • no viewport-unit sizing, so 320px–1440px all lay out correctly
- *   • decorative motion removed (respects prefers-reduced-motion by default)
- *   • the academic-integrity note replaces the personal credits block as the
- *     primary content; project attribution stays available but secondary.
- */
+/** Public institutional landing page with role-based entry points. */
 const HomePage = () => {
   const capabilities = [
     {

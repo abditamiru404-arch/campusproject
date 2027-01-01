@@ -11,26 +11,7 @@ import { getApiErrorMessage } from "../../utils/apiError";
 import { useToast } from "../../context/ToastContext";
 import { useConfirm } from "../../context/ConfirmContext";
 
-/**
- * Academic terms (semesters).
- *
- * Backend contract verified against `backend/src/routes/semesterRoutes.js`:
- *   GET    /api/semesters
- *   POST   /api/semesters            (all date fields REQUIRED)
- *   PUT    /api/semesters/:id
- *   PATCH  /api/semesters/:id/activate
- *   PATCH  /api/semesters/:id/close
- * There is no DELETE route — the old "delete" button could never work, so it
- * has been replaced by an explicit note instead of a silent 404.
- *
- * Integration bugs fixed here:
- *   • create/update used PATCH on `/:id` → 404; now PUT, as the router defines
- *   • the create payload omitted `add_drop_deadline`, which the server schema
- *     requires — creating a term therefore always failed validation
- *   • the term list offered "Winter", which the backend enum rejects
- *   • `const termOptions = …; termOptions = res.data…` reassigned a const
- *     (runtime TypeError) while fetching a non-existent `/api/terms`
- */
+/** Academic term management using the semester API and explicit close semantics. */
 const TERM_OPTIONS = ["Fall", "Spring", "Summer"];
 
 const emptyForm = () => ({

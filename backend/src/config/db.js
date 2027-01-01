@@ -1,4 +1,3 @@
-//om ganeshay namah 🙏
 import dotenv from "dotenv";
 import { Sequelize } from "sequelize";
 import path from "path";
@@ -88,22 +87,6 @@ export const dbInfo = {
   host: process.env.DB_HOST || null,
 };
 
-if (isSqlite) {
-  console.log(`Database Dialect: sqlite (${options.storage})`);
-} else {
-  console.log("Database Host:", process.env.DB_HOST);
-  console.log("Database Name:", process.env.DB_NAME);
-  console.log("Database Dialect:", dialect);
-}
-
-try {
-  await sequelize.authenticate();
-  console.log(" Database connected successfully!");
-} catch (error) {
-  console.error(" Database connection failed:", error.message);
-  if (isSqlite) {
-    console.error(
-      "Hint: run `npm run db:sqlite` to create the SQLite database and the demo accounts."
-    );
-  }
-}
+// Sequelize connects lazily. Keep this module side-effect-free: the API entry
+// point and database bootstrap scripts authenticate explicitly and log the
+// result once, rather than opening a second connection during model imports.

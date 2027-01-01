@@ -23,13 +23,7 @@ const STYLES = {
   info: "border-[var(--info-600)] text-[var(--info-600)]",
 };
 
-/**
- * Toast notifications.
- *
- * Fixes: the previous implementation was a bare coloured div with no ARIA live
- * region (screen readers never announced it), no dismiss affordance, leaked its
- * timeout on unmount, and errors disappeared after the same 3s as successes.
- */
+/** Accessible toast notifications with dismiss and timeout cleanup. */
 export const ToastProvider = ({ children }) => {
   const [toast, setToast] = useState(null);
   const timerRef = useRef(null);

@@ -11,8 +11,9 @@
     "tailwind": "tailwindcss init -p",
     "audit:routes": "node scripts/audit-routes.mjs",
     "smoke": "node scripts/smoke-render.mjs",
-    "verify": "npm run lint && npm run audit:routes && npm run test:cost-sharing && npm run test:api-errors && npm run test:actors && npm run smoke && npm run build",
-    "test": "npm run test:cost-sharing && npm run test:api-errors && npm run test:actors",
+    "verify": "npm run lint && npm run audit:routes && npm run test:auth && npm run test:cost-sharing && npm run test:api-errors && npm run test:actors && npm run smoke && npm run build",
+    "test": "npm run test:auth && npm run test:cost-sharing && npm run test:api-errors && npm run test:actors",
+    "test:auth": "node scripts/test-auth.mjs",
     "test:cost-sharing": "node scripts/test-cost-sharing.mjs",
     "test:api-errors": "node scripts/test-api-errors.mjs",
     "test:actors": "node scripts/test-actors.mjs"

@@ -8,21 +8,7 @@ import { StatusBadge } from "../../ui/common/StatusBadge";
 import api from "../../api/axios.js";
 import { getApiErrorMessage } from "../../utils/apiError";
 
-/**
- * Student-wise academic report (admin).
- *
- * The previous implementation was an empty stub whose only statement was
- * `console.log(classes)` with `classes` never defined — visiting the page threw
- * a ReferenceError and rendered nothing.
- *
- * This version uses two verified endpoints:
- *   GET /api/registrars/students?search=   → scoped student list (max 100)
- *   GET /api/registrars/students/:id/academic-summary
- *        → { student, attendance{total_sessions,attended_sessions,attendance_pct},
- *            enrollments[], semesterResults[] }
- * Both allow the Admin and Registrar roles. No numbers are derived on the client
- * beyond formatting; percentages come from the API.
- */
+/** Student academic report backed by scoped student and summary APIs. */
 const StudentReportAdmin = () => {
   const [students, setStudents] = useState([]);
   const [listLoading, setListLoading] = useState(true);
