@@ -1,4 +1,4 @@
-// NOTIFICATION CONTROLLER
+// Notification workflows.
 
 import { Notification } from "../model/Notification.js";
 import { sequelize } from "../config/db.js";
@@ -7,15 +7,23 @@ import { Faculty } from "../model/Faculty.js";
 import { Admin } from "../model/Admin.js";
 import { Class } from "../model/Class.js";
 import { User } from "../model/User.js";
-import { QueryTypes, where } from "sequelize";
+import { QueryTypes } from "sequelize";
+import { isAdminUser, isFacultyUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 
-// Send notification
+const notificationRole = (role) => {
+  if (isAdminUser({ role })) return "Admin";
+  if (isFacultyUser({ role })) return "Faculty";
+  if (isStudentUser({ role })) return "Student";
+  return null;
+};
+
+// Send a notification to the requested recipients.
 export const sendNotification = async (req, res) => {
   try {
     const {
       title,
       message,
-      receivers,      // 👈 NEW (for INDIVIDUAL)
+      receivers,
       receiver_role,
       class_id,
       section,
@@ -23,10 +31,9 @@ export const sendNotification = async (req, res) => {
     } = req.body;
 
     const sender_uid = req.user.uid;
-    const sender_role = req.user.role;
+    const sender_role = notificationRole(req.user.role);
     const course_id = req.user.course_id;
 
-    /* ---------------- VALIDATION ---------------- */
 
     if (!title || !message || !target_type) {
       return res.status(400).json({
@@ -42,7 +49,6 @@ export const sendNotification = async (req, res) => {
       });
     }
 
-    /* ---------------- GET SENDER USERNAME ---------------- */
 
     const senderUser = await User.findOne({
       where: { user_id: sender_uid },
@@ -58,15 +64,9 @@ export const sendNotification = async (req, res) => {
 
     const senderUserName = senderUser.username;
 
-    /* ===================================================== */
-    /* ================= SWITCH TARGET TYPE ================= */
-    /* ===================================================== */
 
     switch (target_type) {
 
-      /* ===================================================== */
-      /* ================= INDIVIDUAL (UPDATED) ============== */
-      /* ===================================================== */
 
       case "INDIVIDUAL": {
 
@@ -84,23 +84,21 @@ export const sendNotification = async (req, res) => {
 
           if (!receiver_id || !receiver_role) continue;
 
-          let validReceiver = null;
+          const canonicalReceiverRole = notificationRole(receiver_role);
+          if (!canonicalReceiverRole) continue;
 
-          if (receiver_role === "Student") {
+          let validReceiver = null;
+          if (canonicalReceiverRole === "Student") {
             validReceiver = await Student.findOne({
               where: { student_id: receiver_id, course_id },
             });
-          }
-
-          if (receiver_role === "Faculty") {
+          } else if (canonicalReceiverRole === "Faculty") {
             validReceiver = await Faculty.findOne({
               where: { faculty_id: receiver_id, course_id },
             });
-          }
-
-          if (receiver_role === "Admin") {
+          } else if (canonicalReceiverRole === "Admin") {
             validReceiver = await Admin.findOne({
-              where: { admin_id: receiver_id },
+              where: { admin_id: receiver_id, course_id },
             });
           }
 
@@ -111,8 +109,8 @@ export const sendNotification = async (req, res) => {
             message,
             sender_id: senderUserName,
             sender_role,
-            receiver_id,          // 👈 stored per user
-            receiver_role,        // 👈 stored per user
+            receiver_id,
+            receiver_role: canonicalReceiverRole,
             course_id,
             target_type,
           });
@@ -133,9 +131,6 @@ export const sendNotification = async (req, res) => {
         });
       }
 
-      /* ===================================================== */
-      /* ================= CLASS ============================= */
-      /* ===================================================== */
 
       case "CLASS": {
 
@@ -188,9 +183,6 @@ export const sendNotification = async (req, res) => {
         });
       }
 
-      /* ===================================================== */
-      /* ================= ROLE ============================== */
-      /* ===================================================== */
 
       case "ROLE": {
 
@@ -201,26 +193,31 @@ export const sendNotification = async (req, res) => {
           });
         }
 
+        const canonicalReceiverRole = notificationRole(receiver_role);
+        if (!canonicalReceiverRole) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid receiver_role.",
+          });
+        }
+
         await Notification.create({
           title,
           message,
           sender_id: senderUserName,
           sender_role,
           receiver_id: null,
-          receiver_role,
+          receiver_role: canonicalReceiverRole,
           course_id,
           target_type,
         });
 
         return res.status(201).json({
           success: true,
-          message: `Notification sent to role: ${receiver_role}`,
+          message: `Notification sent to role: ${canonicalReceiverRole}`,
         });
       }
 
-      /* ===================================================== */
-      /* ================= COURSE ============================ */
-      /* ===================================================== */
 
       case "COURSE": {
 
@@ -241,9 +238,6 @@ export const sendNotification = async (req, res) => {
         });
       }
 
-      /* ===================================================== */
-      /* ================= DEFAULT =========================== */
-      /* ===================================================== */
 
       default:
         return res.status(400).json({
@@ -265,97 +259,76 @@ export const sendNotification = async (req, res) => {
 export const getUserNotifications = async (req, res) => {
   try {
     const user_id = req.user.uid;
-    const user_role = req.user.role;        // STUDENT | FACULTY | ADMIN
     const course_id = req.user.course_id;
-    console.log("User Role:", user_role);
-    console.log(user_id);
+    const user_role = notificationRole(req.user.role);
 
     if (!user_id || !user_role || !course_id) {
       return res.status(400).json({ message: "Invalid user credentials." });
     }
-    const username = await User.findOne({
-      where: { user_id: user_id },
-      attributes: ['username']
-    });
-   
+
+    // INDIVIDUAL notifications store the recipient's profile ID, not username.
+    // Resolve it from the database instead of trusting a potentially stale JWT
+    // claim; otherwise a missing profile could expose another user's inbox.
+    let receiver_id = null;
     let class_id = null;
 
-    
-   if (user_role === "Student") {
-  const student = await Student.findOne({
-    where: {
-      user_id: user_id,
-      course_id: course_id,
-    },
-    attributes: ["class_pk"],
-    include: [
-      {
-        model: Class,
-        attributes: ["class_id"],
-      },
-      {
-        model: User,
-        attributes: ["username"],
-      },
-    ],
-  });
-    
+    if (user_role === "Student") {
+      const student = await Student.findOne({
+        where: { user_id, course_id },
+        attributes: ["student_id", "class_pk"],
+        include: [{ model: Class, attributes: ["class_id"] }],
+      });
+      receiver_id = student?.student_id || receiver_id;
       class_id = student?.Class?.class_id || null;
+    } else if (user_role === "Faculty") {
+      const faculty = await Faculty.findOne({
+        where: { user_id, course_id },
+        attributes: ["faculty_id"],
+      });
+      receiver_id = faculty?.faculty_id || receiver_id;
+    } else if (user_role === "Admin") {
+      const admin = await Admin.findOne({
+        where: { user_id, course_id },
+        attributes: ["admin_id"],
+      });
+      receiver_id = admin?.admin_id || receiver_id;
     }
-    
-    console.log("Class ID:", class_id);
+
     const notifications = await sequelize.query(
-  `
-  SELECT 
-    n.*,
-
-    COALESCE(
-      f.name,
-      a.name
-    ) AS sender_name
-
-  FROM notifications n
-
-  LEFT JOIN faculties f
-    ON n.sender_role = 'Faculty'
-    AND f.faculty_id = n.sender_id
-    AND f.course_id = n.course_id
-
-  LEFT JOIN admins a
-    ON n.sender_role = 'Admin'
-    AND a.admin_id = n.sender_id
-    AND a.course_id = n.course_id
-
-  WHERE
+      `
+      SELECT
+        n.*,
+        COALESCE(f.name, a.name, sender_user.username) AS sender_name
+      FROM notifications n
+      LEFT JOIN users sender_user
+        ON sender_user.username = n.sender_id
+      LEFT JOIN faculties f
+        ON n.sender_role = 'Faculty'
+        AND f.user_id = sender_user.user_id
+        AND f.course_id = n.course_id
+      LEFT JOIN admins a
+        ON n.sender_role = 'Admin'
+        AND a.user_id = sender_user.user_id
+        AND a.course_id = n.course_id
+      WHERE
         (n.target_type = 'COURSE' AND n.course_id = :course_id)
-    OR
-        (n.target_type = 'CLASS' AND n.class_id = :class_id AND n.course_id = :course_id)
-    OR
-        (n.target_type = 'ROLE' AND n.receiver_role = :role AND n.course_id = :course_id)
-    OR
-        (
+        OR (n.target_type = 'CLASS' AND n.class_id = :class_id AND n.course_id = :course_id)
+        OR (n.target_type = 'ROLE' AND n.receiver_role = :role AND n.course_id = :course_id)
+        OR (
           n.target_type = 'INDIVIDUAL'
           AND n.receiver_role = :role
-          AND n.receiver_id = :user_id
+          AND n.receiver_id = :receiver_id
           AND n.course_id = :course_id
         )
-
-  ORDER BY n.created_at DESC
-  `,
-  {
-    replacements: {
-      course_id,
-      role: user_role,
-      user_id: username.username,
-      class_id
-    },
-    type: QueryTypes.SELECT
-  }
-);
-
+      ORDER BY n.created_at DESC
+      `,
+      {
+        replacements: { course_id, role: user_role, receiver_id, class_id },
+        type: QueryTypes.SELECT,
+      },
+    );
 
     return res.status(200).json({ notifications });
-
   } catch (error) {
     console.error("Error fetching notifications:", error);
     return res.status(500).json({ message: "Internal server error" });
@@ -364,7 +337,7 @@ export const getUserNotifications = async (req, res) => {
 
 
 
-//to fetch all the student admin and faculty for notification purpose
+// List recipients in the sender's course for the notification form.
 
 export const fetchAllUsersForNotification = async (req, res) => {
   try {
@@ -386,6 +359,7 @@ export const fetchAllUsersForNotification = async (req, res) => {
 
       SELECT admin_id AS id, name, 'Admin' AS role
       FROM admins
+      WHERE course_id = :course_id
       `,
       {
         replacements: { course_id },
@@ -397,13 +371,13 @@ export const fetchAllUsersForNotification = async (req, res) => {
       allUsers, // Array of users with id, name, and role
     });
   } catch (error) {
-    console.log("Error fetching users:", error);
+    console.error("Error fetching users:", error);
     res.status(500).json({
       message: "Internal server error",
     });
   }
 };
-// Get all classes
+// List classes in the sender's course.
 export const getAllClasses = async (req, res) => {
   try {
 
@@ -415,10 +389,7 @@ export const getAllClasses = async (req, res) => {
     res.status(200).json(classes);
   } catch (error) {
     console.error("getAllClasses error:", error);
-    // Return a safe, generic message. The central errorResponseSanitizer would
-    // also rewrite a raw driver message on a 500, but answering with
-    // error.message here would leak SQL/driver detail if sanitising is ever
-    // bypassed, so keep the same safe pattern used across the controllers.
+    // Keep driver details out of error responses.
     res.status(500).json({ success: false, message: "Something went wrong while processing your request." });
   }
 };
@@ -427,19 +398,18 @@ export const getMySentNotifications = async (req, res) => {
   try {
     const { uid, role, course_id } = req.user;
 
-    let senderId;
-    const user = await User.findOne({where:{user_id:uid}});
-    //  Get actual sender_id from role table
-    senderId = user.username;
-    console.log(senderId)
-    console.log(role);
-    console.log(course_id);
-    //  Now fetch notifications
+    const user = await User.findOne({ where: { user_id: uid } });
+    if (!user) return res.status(404).json({ message: "User not found" });
+    const sender_role = notificationRole(role);
+    if (!["Admin", "Faculty"].includes(sender_role)) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
     const notifications = await Notification.findAll({
       where: {
-        sender_id: senderId,
-        sender_role: role,
-        course_id: course_id,
+        sender_id: user.username,
+        sender_role,
+        course_id,
       },
       order: [["created_at", "DESC"]],
     });
@@ -455,20 +425,21 @@ export const getMySentNotifications = async (req, res) => {
     return res.status(500).json({ message: "Internal server error" });
   }
 }
-//update the send notifications
+// Update a notification owned by the current user.
 export const updateNotification = async (req, res) => {
   try {
     const { id } = req.params;
-    const user = await User.findOne({where:{user_id:req.user.uid}});
-    const senderId =user.username;
+    const user = await User.findOne({ where: { user_id: req.user.uid } });
+    if (!user) return res.status(404).json({ message: "User not found" });
+    const sender_role = notificationRole(req.user.role);
     const notification = await Notification.findOne({
       where: {
-        id: id,
-        sender_id: senderId,
-        sender_role: req.user.role,
+        id,
+        sender_id: user.username,
+        sender_role,
+        course_id: req.user.course_id,
       },
     });
-    console.log(notification);
     if (!notification) {
       return res.status(404).json({
         message: "Notification not found or you are not authorized",
@@ -480,7 +451,6 @@ export const updateNotification = async (req, res) => {
       "message",
       "receiver_id",
       "receiver_role",
-      "course_id",
       "class_id",
       "section",
       "target_type",
@@ -507,18 +477,20 @@ export const updateNotification = async (req, res) => {
   }
 };
 
-//delete the send notifications
+// Delete a notification owned by the current user.
 export const deleteNotification = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const user = await User.findOne({where:{user_id : req.user.uid}});
+    const user = await User.findOne({ where: { user_id: req.user.uid } });
+    if (!user) return res.status(404).json({ message: "User not found" });
 
     const notification = await Notification.findOne({
       where: {
-        id: id,
+        id,
         sender_id: user.username,
-        sender_role: req.user.role,
+        sender_role: notificationRole(req.user.role),
+        course_id: req.user.course_id,
       },
     });
 
@@ -542,21 +514,17 @@ export const deleteNotification = async (req, res) => {
 export const getNotificationById = async (req, res) => {
   try {
     const { id } = req.params;
-    const { uid, role } = req.user;
+    const { uid, role, course_id } = req.user;
 
-    let senderId;
+    const user = await User.findOne({ where: { user_id: uid } });
+    if (!user) return res.status(404).json({ message: "User not found" });
 
-    const user = await User.findOne({where:{user_id:uid}});
-    if(!user)
-      return res.status(404).json({message:"user not found"});
-
-    senderId = user.username;
-    /* -------- Find Notification -------- */
     const notification = await Notification.findOne({
       where: {
-        id: id,
-        sender_id: senderId,   // ensures only creator can fetch
-        sender_role: role,
+        id,
+        sender_id: user.username,
+        sender_role: notificationRole(role),
+        course_id,
       },
     });
 

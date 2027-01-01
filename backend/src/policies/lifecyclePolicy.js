@@ -174,15 +174,59 @@ export const assertScoreInBounds = (score, maxScore) => {
  * contributes to cumulative GPA and earned credits.
  * @param {Array<{ course_id: number|string, credit_hours: number, grade_points: number|null, enrollment_status: string, term_id: number }>} attempts
  */
+export const calculateWeightedGpa = (weightedGradePoints, credits) => {
+  const totalCredits = Number(credits);
+  const qualityPoints = Number(weightedGradePoints);
+  if (!Number.isFinite(totalCredits) || !Number.isFinite(qualityPoints) || totalCredits <= 0 || qualityPoints < 0) {
+    return 0;
+  }
+  return Number((qualityPoints / totalCredits).toFixed(2));
+};
+
+/** Convert SubjectResult/Enrollment-shaped rows to the retake policy shape. */
+export const toGpaAttempt = (attempt = {}) => {
+  const rawStatus = attempt.enrollment_status;
+  const normalizedStatus = rawStatus ? String(rawStatus).trim().toLowerCase() : null;
+  const status = ["passed", "pass", "complete", "completed"].includes(normalizedStatus)
+    ? "completed"
+    : ["fail", "failed"].includes(normalizedStatus)
+      ? "failed"
+      : normalizedStatus;
+  const isPassed = attempt.is_pass === true || attempt.is_pass === 1 || attempt.is_pass === "true" || attempt.is_pass === "1";
+  const isFailed = attempt.is_pass === false || attempt.is_pass === 0 || attempt.is_pass === "false" || attempt.is_pass === "0";
+  return {
+    course_id: attempt.course_id ?? attempt.subject_id,
+    credit_hours: attempt.credit_hours ?? attempt.credits ?? attempt.credit ?? attempt.Subject?.credit ?? 1,
+    grade_points: attempt.grade_points ?? attempt.grade_point ?? null,
+    enrollment_status: status || (isPassed ? "completed" : isFailed ? "failed" : null),
+    term_id: attempt.term_id ?? attempt.Exam?.exam_id ?? attempt.exam_id ?? attempt.semester ?? 0,
+  };
+};
+
+/**
+ * Evaluates multi-semester retake GPA policy:
+ * All historical attempts remain in Enrollments, while the latest graded attempt per course
+ * contributes to cumulative GPA and earned credits.
+ * @param {Array<{ course_id: number|string, credit_hours: number, grade_points: number|null, enrollment_status: string, term_id: number }>} attempts
+ */
 export const evaluateRetakeGpaPolicy = (attempts = []) => {
   const latestByCourse = new Map();
-  for (const att of attempts) {
-    if (!["completed", "failed"].includes(att.enrollment_status) || att.grade_points === null) {
-      continue;
-    }
-    const prev = latestByCourse.get(att.course_id);
-    if (!prev || Number(att.term_id) >= Number(prev.term_id)) {
-      latestByCourse.set(att.course_id, att);
+  for (const rawAttempt of attempts) {
+    const att = toGpaAttempt(rawAttempt);
+    if (!["completed", "failed"].includes(att.enrollment_status)) continue;
+    if (att.grade_points === null || att.grade_points === undefined || att.grade_points === "") continue;
+    if (att.course_id === null || att.course_id === undefined) continue;
+    // Failed attempts never contribute quality points, including legacy rows
+    // that may have stored a nonzero grade point alongside is_pass = false.
+    const gradePoints = att.enrollment_status === "failed" ? 0 : Number(att.grade_points);
+    const credits = Number(att.credit_hours);
+    if (!Number.isFinite(gradePoints) || !Number.isFinite(credits) || credits < 0) continue;
+    const termId = Number(att.term_id);
+    const normalized = { ...att, grade_points: gradePoints, credit_hours: credits, term_id: Number.isFinite(termId) ? termId : 0 };
+    const courseKey = String(att.course_id);
+    const prev = latestByCourse.get(courseKey);
+    if (!prev || normalized.term_id >= prev.term_id) {
+      latestByCourse.set(courseKey, normalized);
     }
   }
 
@@ -191,22 +235,20 @@ export const evaluateRetakeGpaPolicy = (attempts = []) => {
   let totalQualityPoints = 0;
 
   for (const att of latestByCourse.values()) {
-    const credits = Number(att.credit_hours || 0);
-    const gp = Number(att.grade_points || 0);
+    const credits = att.credit_hours;
+    const gp = att.grade_points;
     totalCredits += credits;
     totalQualityPoints += credits * gp;
-    if (att.enrollment_status === "completed" && gp > 0) {
+    if (att.enrollment_status === "completed") {
       earnedCredits += credits;
     }
   }
-
-  const cumulativeGpa =
-    totalCredits > 0 ? Number((totalQualityPoints / totalCredits).toFixed(2)) : 0;
 
   return {
     countedCourses: latestByCourse.size,
     attemptedCredits: Number(totalCredits.toFixed(2)),
     earnedCredits: Number(earnedCredits.toFixed(2)),
-    cumulativeGpa,
+    totalQualityPoints: Number(totalQualityPoints.toFixed(2)),
+    cumulativeGpa: calculateWeightedGpa(totalQualityPoints, totalCredits),
   };
 };

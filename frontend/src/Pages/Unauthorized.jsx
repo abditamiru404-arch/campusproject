@@ -8,8 +8,6 @@ const Unauthorized = () => {
   const navigate = useNavigate();
 
   const handleRedirect = () => {
-    // Registrar and department-head roles used to fall through to the login
-    // page because the local map only knew three roles.
     navigate(getDashboardPath(getUserRole()));
   };
 

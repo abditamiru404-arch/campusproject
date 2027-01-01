@@ -7,6 +7,7 @@ import { Faculty } from "../model/Faculty.js";
 import { Student } from "../model/Student.js";
 import { Registrar } from "../model/Registrar.js";
 import { sendEmail } from "../services/sendEmail.js";
+import { getPasswordValidationError } from "../policies/passwordPolicy.js";
 import {
   issueToken,
   lookupToken,
@@ -14,6 +15,23 @@ import {
   consumeToken,
   MAX_OTP_ATTEMPTS,
 } from "../services/resetTokenStore.js";
+
+const RESET_TOKEN_COOKIE = "password_reset_token";
+const resetCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/reset-password",
+  maxAge: 10 * 60 * 1000,
+};
+const clearResetCookie = (res) => {
+  res.clearCookie(RESET_TOKEN_COOKIE, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/reset-password",
+  });
+};
 
 /** Resolve the canonical role_name for a user, regardless of stored casing. */
 const resolveRoleName = async (user) => {
@@ -105,8 +123,9 @@ export const sendResetOTP = async (req, res) => {
 
     issueToken(token, otpHash);
 
-    // The token is intentionally NOT returned in the body — it is only needed
-    // if email delivery is broken; returning it would defeat the email step.
+    // Keep the reset capability out of JSON and localStorage. The HttpOnly
+    // cookie is scoped to this reset endpoint and expires with the OTP JWT.
+    res.cookie(RESET_TOKEN_COOKIE, token, resetCookieOptions);
     return res.json(generic);
   } catch (error) {
     console.error("Send reset OTP error:", error);
@@ -118,13 +137,20 @@ export const sendResetOTP = async (req, res) => {
 
 export const verifyOTPAndResetPassword = async (req, res) => {
   try {
-    const { token, otp, newPassword } = req.body;
+    const { otp, newPassword } = req.body || {};
+    // Browser clients use the HttpOnly cookie; body-token support remains for
+    // non-browser API clients that already possess a reset capability.
+    const token = req.body?.token || req.cookies?.[RESET_TOKEN_COOKIE];
 
-    if (!token || !otp || !newPassword) {
+    if (!token || !otp || typeof newPassword !== "string") {
       return res.status(400).json({
         success: false,
-        message: "token, otp, and newPassword are required",
+        message: "A reset token, OTP, and newPassword are required",
       });
+    }
+    const passwordError = getPasswordValidationError(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
     }
 
     // Validate the JWT first; a malformed/expired token is not a "wrong OTP".
@@ -176,6 +202,7 @@ export const verifyOTPAndResetPassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     user.password = hashedPassword;
     await user.save();
+    clearResetCookie(res);
 
     return res.json({ success: true, message: "Password updated successfully" });
   } catch (error) {

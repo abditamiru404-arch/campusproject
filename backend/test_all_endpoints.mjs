@@ -36,6 +36,7 @@ async function runTest(name, config) {
   let ok = false;
   let errorMsg = '';
   let responseBody = null;
+  let setCookie = '';
 
   try {
     const url = typeof config.url === 'function' ? config.url(testContext) : config.url;
@@ -66,6 +67,7 @@ async function runTest(name, config) {
     });
 
     status = res.status;
+    setCookie = res.headers.get('set-cookie') || '';
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       responseBody = await res.json();
@@ -95,7 +97,8 @@ async function runTest(name, config) {
     ok,
     duration,
     errorMsg,
-    responseBody
+    responseBody,
+    setCookie
   };
 
   results.push(result);
@@ -975,31 +978,19 @@ async function runAllTests() {
   await runTest('Overall Classwise Report', { url: ctx => `/api/reports/student/overall-class-wise?class_id=${ctx.class.id || 98}`, method: 'GET', role: 'faculty', expected: [200] });
 
   console.log('\n--- 26. PASSWORD RESET ENDPOINTS ---');
-  let resetToken = null;
-  const sendOtpRes1 = await runTest('Send OTP (/reset-password)', {
+  const sendOtpRes = await runTest('Send OTP (/reset-password)', {
     url: '/reset-password/send-otp',
     method: 'POST',
     body: { username: 'ADMINBCA001' },
     expected: [200]
   });
-  if (sendOtpRes1.responseBody?.token) resetToken = sendOtpRes1.responseBody.token;
+  const resetCookie = sendOtpRes.setCookie ? sendOtpRes.setCookie.split(';')[0] : '';
   await runTest('Verify OTP (/reset-password)', {
     url: '/reset-password/verify-otp',
     method: 'POST',
-    body: { token: resetToken || 'dummy.jwt.token', otp: '000000', newPassword: 'NewPassword@123' },
-    expected: [400, 401] // Safely tests invalid OTP rejection
-  });
-  const sendOtpRes2 = await runTest('Send OTP (/api/reset-password)', {
-    url: '/api/reset-password/send-otp',
-    method: 'POST',
-    body: { username: 'ADMINBCA001' },
-    expected: [200]
-  });
-  await runTest('Verify OTP (/api/reset-password)', {
-    url: '/api/reset-password/verify-otp',
-    method: 'POST',
-    body: { token: sendOtpRes2.responseBody?.token || 'dummy.jwt.token', otp: '000000', newPassword: 'NewPassword@123' },
-    expected: [400, 401]
+    cookie: resetCookie,
+    body: { otp: '000000', newPassword: 'NewPassword@123' },
+    expected: [400, 401] // Safely tests invalid OTP rejection with the HttpOnly reset cookie
   });
 
   // SUMMARY

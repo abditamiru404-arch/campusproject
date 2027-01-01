@@ -119,6 +119,7 @@ const CreateSubjectComponent = () => {
               <option value="EXTERNAL">EXTERNAL</option>
               <option value="ASSIGNMENT">ASSIGNMENT</option>
               <option value="ATTENDANCE">ATTENDANCE</option>
+              <option value="QUIZ">QUIZ</option>
             </select>
             {errors.type && (
               <p className="custom-error">{errors.type.message}</p>

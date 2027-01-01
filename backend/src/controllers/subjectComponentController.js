@@ -18,7 +18,7 @@ export const createComponent = async (req, res) => {
     }
 
     // Type validation – match your model's ENUM values
-    const validTypes = ['INTERNAL', 'EXTERNAL', 'ASSIGNMENT', 'ATTENDANCE'];
+    const validTypes = ['INTERNAL', 'EXTERNAL', 'ASSIGNMENT', 'ATTENDANCE', 'QUIZ'];
     if (!validTypes.includes(type)) {
       return res.status(400).json({
         success: false,
@@ -61,7 +61,7 @@ export const createComponent = async (req, res) => {
 
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
-    console.log(error);
+    console.error(error);
   }
 };
 
@@ -102,7 +102,7 @@ export const updateComponent = async (req, res) => {
 
     // If type is being updated, validate it
     if (type) {
-      const validTypes = ['INTERNAL', 'EXTERNAL', 'ASSIGNMENT', 'ATTENDANCE'];
+      const validTypes = ['INTERNAL', 'EXTERNAL', 'ASSIGNMENT', 'ATTENDANCE', 'QUIZ'];
       if (!validTypes.includes(type)) {
         return res.status(400).json({
           success: false,
@@ -186,7 +186,6 @@ export const deleteComponent = async (req, res) => {
 //to fetch the subject to create the subject marks components 
 export const subjects = async (req, res) => {
   const course_id = req.user.course_id;
-  console.log("COURSE ID:", course_id);
 
   try {
     const subject = await Subject.findAll({

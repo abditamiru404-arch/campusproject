@@ -6,6 +6,10 @@ import { Subject } from "../model/Subject.js";
 import { ExamTimetable } from "../model/ExamTimetable.js";
 import { sequelize } from "../config/db.js";
 import { Class } from "../model/Class.js";
+import { isAdminUser } from "../middleware/scopeMiddleware.js";
+
+const examComponentTypes = ["INTERNAL", "EXTERNAL", "BACKLOG", "BACKLOG_INTERNAL", "BACKLOG_EXTERNAL"];
+const continuousComponentTypes = ["ASSIGNMENT", "ATTENDANCE", "QUIZ"];
 
 // ======================
 // ENTER MARKS CONTROLLER
@@ -88,9 +92,6 @@ export const enterMarks = async (req, res) => {
     // COMPONENT TYPE HANDLING
     // =============================
 
-    const examComponentTypes = ['INTERNAL', 'EXTERNAL', 'BACKLOG'];
-    const continuousComponentTypes = ['ASSIGNMENT', 'ATTENDANCE', 'QUIZ'];
-
     // CASE 1: Exam‑type component
     if (examComponentTypes.includes(component.type)) {
       if (!exam_id) {
@@ -106,17 +107,21 @@ export const enterMarks = async (req, res) => {
         return res.status(404).json({ success: false, message: "Exam not found or not in your course" });
       }
 
-      // Verify that this subject is actually scheduled in this exam
-      const timetable = await ExamTimetable.findOne({
-        where: { exam_id, subject_id }
-      });
-
-      if (!timetable) {
-        await t.rollback();
-        return res.status(400).json({
-          success: false,
-          message: "This subject is NOT scheduled in the given exam"
+      // Backlog exams are created without an ExamTimetable row; regular exams
+      // must still prove that the subject belongs to the selected exam.
+      if (exam.exam_type !== "BACKLOG") {
+        const timetable = await ExamTimetable.findOne({
+          where: { exam_id, subject_id },
+          transaction: t,
         });
+
+        if (!timetable) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "This subject is NOT scheduled in the given exam"
+          });
+        }
       }
     }
 
@@ -247,6 +252,33 @@ export const updateMarks = async (req, res) => {
       return res.status(400).json({ success: false, message: "Component does not belong to this subject" });
     }
 
+    // Apply the same component/exam rules used when marks are first entered.
+    if (examComponentTypes.includes(component.type)) {
+      if (!exam_id) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: `Exam ID is required for ${component.type} component` });
+      }
+      if (!exam) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: "Exam not found or not in your course" });
+      }
+      if (exam.exam_type !== "BACKLOG") {
+        const timetable = await ExamTimetable.findOne({ where: { exam_id, subject_id }, transaction: t });
+        if (!timetable) {
+          await t.rollback();
+          return res.status(400).json({ success: false, message: "This subject is NOT scheduled in the given exam" });
+        }
+      }
+    } else if (continuousComponentTypes.includes(component.type)) {
+      if (exam_id) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: `Exam ID is NOT allowed for ${component.type} component` });
+      }
+    } else {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: `Unsupported component type: ${component.type}` });
+    }
+
     // Check if marks record exists
     const existingMarks = await StudentMarks.findOne({
       where: {
@@ -297,7 +329,7 @@ export const updateMarks = async (req, res) => {
 export const bulkEnterMarks = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    if (req.user?.role !== 'Admin') {
+    if (!isAdminUser(req.user)) {
       await t.rollback();
       return res.status(403).json({ success: false, message: "Access denied: Admin only" });
     }
@@ -332,9 +364,6 @@ export const bulkEnterMarks = async (req, res) => {
     }
 
     // Component type handling
-    const examComponentTypes = ['INTERNAL', 'EXTERNAL', 'BACKLOG'];
-    const continuousComponentTypes = ['ASSIGNMENT', 'ATTENDANCE', 'QUIZ'];
-
     if (examComponentTypes.includes(component.type)) {
       if (!exam_id) {
         await t.rollback();
@@ -344,10 +373,12 @@ export const bulkEnterMarks = async (req, res) => {
         await t.rollback();
         return res.status(404).json({ success: false, message: "Exam not found or not in your course" });
       }
-      const timetable = await ExamTimetable.findOne({ where: { exam_id, subject_id } });
-      if (!timetable) {
-        await t.rollback();
-        return res.status(400).json({ success: false, message: "Subject NOT scheduled in this exam" });
+      if (exam.exam_type !== "BACKLOG") {
+        const timetable = await ExamTimetable.findOne({ where: { exam_id, subject_id }, transaction: t });
+        if (!timetable) {
+          await t.rollback();
+          return res.status(400).json({ success: false, message: "Subject NOT scheduled in this exam" });
+        }
       }
     } else if (continuousComponentTypes.includes(component.type)) {
       if (exam_id) {
@@ -390,7 +421,6 @@ export const bulkEnterMarks = async (req, res) => {
     }
 
     if (errors.length > 0) {
-      console.log(errors);
       await t.rollback();
       return res.status(400).json({ success: false, message: "Bulk entry failed", errors });
     }
@@ -399,7 +429,7 @@ export const bulkEnterMarks = async (req, res) => {
     return res.status(201).json({ success: true, message: "Bulk marks entered successfully", data: results });
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
     await t.rollback();
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -526,7 +556,7 @@ export const getStudentsByExam = async (req, res) => {
     });
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -534,6 +564,3 @@ export const getStudentsByExam = async (req, res) => {
 
   }
 };
-
-export const getSectionMarks = async (req, res) => { console.log("stub"); };
-export const saveSectionMarksBulk = async (req, res) => { console.log("stub"); };

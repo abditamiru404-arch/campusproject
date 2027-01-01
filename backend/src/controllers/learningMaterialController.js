@@ -8,6 +8,14 @@ import { Op } from 'sequelize';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { isAdminUser, isFacultyUser, isStudentUser } from '../middleware/scopeMiddleware.js';
+
+const canAccessCourseMaterial = (user, courseId) => {
+    if (isAdminUser(user)) return true;
+    if (!isFacultyUser(user) && !isStudentUser(user)) return false;
+    return user?.course_id != null && courseId != null
+        && String(user.course_id) === String(courseId);
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +36,7 @@ export const uploadMaterial = async (req, res) => {
     try {
         const user = req.user;
         // Check role: must be Faculty
-        if (user.role !== 'Faculty') {
+        if (!isFacultyUser(user)) {
             return res.status(403).json({ success: false, message: 'Access denied: Faculty only' });
         }
 
@@ -128,11 +136,17 @@ export const getMaterials = async (req, res) => {
 
         const where = {};
 
-        if (user.role === "Student" || user.role === "Faculty") {
+        if (isStudentUser(user) || isFacultyUser(user)) {
+            if (!user.course_id) {
+                return res.status(403).json({ success: false, message: 'No course associated with your account' });
+            }
             where.course_id = user.course_id;
-        } 
-        else if (user.role === "Admin" && queryCourseId) {
-            where.course_id = queryCourseId;
+        }
+        else if (isAdminUser(user)) {
+            if (queryCourseId) where.course_id = queryCourseId;
+        }
+        else {
+            return res.status(403).json({ success: false, message: 'Access denied' });
         }
 
         if (subject_id) where.subject_id = subject_id;
@@ -191,8 +205,8 @@ export const getMaterialById = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Material not found' });
         }
 
-        // Check course access
-        if (user.role !== 'Admin' && material.course_id !== user.course_id) {
+        // Check course access without allowing missing IDs to disable the scope.
+        if (!canAccessCourseMaterial(user, material.course_id)) {
             return res.status(403).json({ success: false, message: 'Access denied' });
         }
 
@@ -223,7 +237,7 @@ export const downloadMaterial = async (req, res) => {
       });
     }
 
-    if (req.user?.course_id && material.course_id && material.course_id !== req.user.course_id) {
+    if (!canAccessCourseMaterial(req.user, material.course_id)) {
       return res.status(403).json({
         success: false,
         message: "Access denied: Material belongs to another course",
@@ -232,8 +246,9 @@ export const downloadMaterial = async (req, res) => {
 
     const baseUploadsDir = path.resolve(__dirname, "../../uploads");
     const filePath = path.resolve(__dirname, "../../", material.file_path);
+    const relativeFilePath = path.relative(baseUploadsDir, filePath);
 
-    if (!filePath.startsWith(baseUploadsDir) || !fs.existsSync(filePath)) {
+    if (relativeFilePath.startsWith("..") || path.isAbsolute(relativeFilePath) || !fs.existsSync(filePath)) {
       return res.status(404).json({
         success: false,
         message: "File not found on server",
@@ -264,7 +279,7 @@ export const deleteMaterial = async (req, res) => {
         const user = req.user;
         const { id } = req.params;
 
-        if (user.role !== 'Faculty') {
+        if (!isFacultyUser(user)) {
             return res.status(403).json({ success: false, message: 'Access denied: Faculty only' });
         }
 
@@ -345,7 +360,7 @@ export const getSubjectsFromTimetable = async (req, res) => {
         const user = req.user;
 
         // Only students should access this
-        if (user.role !== "Student") {
+        if (!isStudentUser(user)) {
             return res.status(403).json({
                 success: false,
                 message: "Access denied. Only students can access subjects."
@@ -356,6 +371,9 @@ export const getSubjectsFromTimetable = async (req, res) => {
                 include:["class_pk"]
             }
         })
+        if (!student) {
+            return res.status(404).json({ success: false, message: 'Student profile not found' });
+        }
         const classPk = student.class_pk;
 
         if (!classPk) {

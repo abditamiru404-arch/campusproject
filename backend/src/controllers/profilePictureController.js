@@ -1,7 +1,7 @@
 // src/controllers/profilePictureController.js
 import path from 'path';
 import fs from 'fs';
-import "../model/index.js";   // ✅ MUST ADD THIS LINE
+import "../model/index.js"; // Register models and associations.
 
 
 // Import your models
@@ -21,11 +21,14 @@ import Sequelize, { Model } from 'sequelize';
 import { sequelize } from '../config/db.js';
 import bcrypt from 'bcrypt';
 import { includes } from 'zod';
+import { getPasswordValidationError } from '../policies/passwordPolicy.js';
+import { isAdminUser, isFacultyUser, isStudentUser } from '../middleware/scopeMiddleware.js';
 
-const roleModelMap = {
-    student: Student,
-    faculty: Faculty,
-    admin: Admin
+const getProfileModel = (user) => {
+    if (isAdminUser(user)) return Admin;
+    if (isStudentUser(user)) return Student;
+    if (isFacultyUser(user)) return Faculty;
+    return null;
 };
 
 // Helper to delete old profile picture
@@ -36,7 +39,6 @@ const deleteOldFile = (filePath) => {
         const fullPath = path.join(process.cwd(), filePath);
         if (fs.existsSync(fullPath)) {
             fs.unlinkSync(fullPath);
-            console.log(`Deleted old file: ${filePath}`);
         }
     } catch (error) {
         console.error("Error deleting file:", error);
@@ -55,8 +57,7 @@ export const uploadProfilePicture = async (req, res) => {
         }
 
         const userId = req.user.uid;
-        const role = req.user.role.toLowerCase();
-        const Model = roleModelMap[role];
+        const Model = getProfileModel(req.user);
 
         if (!Model) {
             // Delete the uploaded file if role is invalid
@@ -120,8 +121,7 @@ export const uploadProfilePicture = async (req, res) => {
 export const getProfilePicture = async (req, res) => {
     try {
         const userId = req.user.uid || req.user.user_id;
-        const role = req.user.role.toLowerCase();
-        const Model = roleModelMap[role];
+        const Model = getProfileModel(req.user);
 
         if (!Model) {
             return res.status(400).json({
@@ -160,8 +160,7 @@ export const getProfilePicture = async (req, res) => {
 export const deleteProfilePicture = async (req, res) => {
     try {
         const userId = req.user.uid;
-        const role = req.user.role.toLowerCase();
-        const Model = roleModelMap[role];
+        const Model = getProfileModel(req.user);
 
         if (!Model) {
             return res.status(400).json({
@@ -214,7 +213,7 @@ export const profileInfoAdmin = async (req, res) => {
     }
 
     /* ================= STUDENT ================= */
-    if (role === "Student") {
+    if (isStudentUser(req.user)) {
       const student = await Student.findOne({
         where: { user_id: uid },
         include: [
@@ -280,8 +279,7 @@ export const profileInfoAdmin = async (req, res) => {
     }
 
     /* ================= ADMIN ================= */
-    if (role === "Admin") {
-      console.log("Admin Associations:", Object.keys(Admin.associations));
+    if (isAdminUser(req.user)) {
       const admin = await Admin.findOne({
         where: { user_id: uid },
       });
@@ -328,7 +326,7 @@ export const profileInfoAdmin = async (req, res) => {
     }
 
     /* ================= FACULTY ================= */
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const faculty = await Faculty.findOne({
         where: { user_id: uid },
     });
@@ -401,8 +399,11 @@ export const changePassword = async (req, res) => {
         message: "Old password and new password are required",
       });
     }
+    const passwordError = getPasswordValidationError(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
+    }
 
-    
     const user = await User.findOne({
       where: { user_id }
     });
@@ -441,6 +442,15 @@ export const changePassword = async (req, res) => {
     user.password = hashedPassword;
     await user.save();
 
+    // Invalidate the current browser session as well as the stored password.
+    // The client verifies this with /api/auth/me before returning to login.
+    res.clearCookie("token", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+    });
+
     return res.status(200).json({
       success: true,
       message: "Password updated successfully. Please login again.",
@@ -467,7 +477,7 @@ export const updateMyProfile = async (req, res) => {
     }
 
     /* ================= STUDENT ================= */
-    if (role === "Student") {
+    if (isStudentUser(req.user)) {
       const student = await Student.findOne({
         where: { user_id: uid }
       });
@@ -518,7 +528,7 @@ export const updateMyProfile = async (req, res) => {
     }
 
     /* ================= ADMIN ================= */
-    if (role === "Admin") {
+    if (isAdminUser(req.user)) {
       const admin = await Admin.findOne({
         where: { user_id: uid }
       });
@@ -571,7 +581,7 @@ export const updateMyProfile = async (req, res) => {
     }
 
     /* ================= FACULTY ================= */
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const faculty = await Faculty.findOne({
         where: { user_id: uid }
       });

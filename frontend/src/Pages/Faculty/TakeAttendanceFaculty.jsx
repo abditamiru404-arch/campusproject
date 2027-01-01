@@ -15,20 +15,7 @@ const ATTENDANCE_STATUSES = [
   { value: "Excused", label: "Excused", className: "bg-[var(--accent-600)] border-[var(--accent-600)] text-white" },
 ];
 
-/**
- * Take attendance for a class session.
- *
- * Fixes applied during the audit:
- *  • the "Choose class" placeholder had no `value`, so it could be submitted as
- *    the literal string "Choose class" (and passed `required` validation)
- *  • `alert()` replaced with the app's toast notifications and a confirmation
- *    step before writing academic records
- *  • every dependent fetch now has explicit loading/error/empty states instead
- *    of silently rendering an empty table
- *  • lecture options reset when the subject changes (stale counts were kept)
- *  • status control is a labelled button group (text + colour) rather than a
- *    colour-only indicator, and each row announces its current status
- */
+/** Take and confirm attendance for a class session. */
 function TakeAttendanceFaculty() {
   const today = new Date().toISOString().split("T")[0];
   const { showToast } = useToast();

@@ -1,4 +1,6 @@
 import { Student } from "../model/Student.js";
+import { Department } from "../model/Department.js";
+import { isAdminUser, isFinanceUser, isRegistrarUser, isStudentUser, resolveCollegeScope } from "../middleware/scopeMiddleware.js";
 import {
   CostSharingError,
   createAgreement,
@@ -11,21 +13,67 @@ import {
   getStudentCumulativeSummary,
 } from "../services/costSharingService.js";
 
-const MANAGER_ROLES = new Set([
-  "Admin",
-  "Registrar",
-  "CentralRegistrar",
-  "CollegeRegistrar",
-  "FinanceOfficer",
-  "Finance",
-]);
-
 function isManager(user) {
-  return Boolean(user && MANAGER_ROLES.has(user.role));
+  return isAdminUser(user) || isRegistrarUser(user) || isFinanceUser(user);
+}
+
+const requestedCollegeId = (req) => req.query?.college_id || req.body?.college_id || null;
+
+/** Resolve a student's college through the department, never from client input. */
+async function getStudentCollege(studentId) {
+  const student = await Student.findOne({
+    where: { student_id: studentId },
+    attributes: ["student_id", "department_id"],
+  });
+  if (!student) {
+    throw new CostSharingError("Student not found", 404, "STUDENT_NOT_FOUND");
+  }
+  if (!student.department_id) return { student, collegeId: null };
+  const department = await Department.findOne({
+    where: { department_id: student.department_id },
+    attributes: ["college_id"],
+  });
+  return { student, collegeId: department?.college_id || null };
+}
+
+/** Enforce the manager's college boundary for every student-specific operation. */
+async function assertManagerStudentScope(req, studentId) {
+  if (!studentId) return null;
+  const collegeId = resolveCollegeScope(req.user, requestedCollegeId(req));
+  if (!collegeId) return null; // Admin, central registrar, or university finance scope
+  const { collegeId: studentCollegeId } = await getStudentCollege(studentId);
+  if (studentCollegeId !== collegeId) {
+    throw new CostSharingError(
+      "Access denied: student is outside your college scope",
+      403,
+      "FORBIDDEN_COLLEGE_SCOPE"
+    );
+  }
+  return true;
+}
+
+async function assertManagerAgreementScope(req, agreement) {
+  if (isManager(req.user)) await assertManagerStudentScope(req, agreement.student_id);
+}
+
+/** Return the allowed student ids for a scoped list, or null for global scope. */
+async function getScopedStudentIds(req) {
+  const collegeId = resolveCollegeScope(req.user, req.query?.college_id);
+  if (!collegeId) return null;
+  const departments = await Department.findAll({
+    where: { college_id: collegeId },
+    attributes: ["department_id"],
+  });
+  const departmentIds = departments.map((department) => department.department_id);
+  const students = await Student.findAll({
+    where: { department_id: departmentIds.length ? departmentIds : ["__NONE__"] },
+    attributes: ["student_id"],
+  });
+  return students.map((student) => student.student_id);
 }
 
 async function resolveOwnedStudent(req) {
-  if (req.user?.role !== "Student") return null;
+  if (!isStudentUser(req.user)) return null;
   return Student.findOne({
     where: { user_id: req.user.uid },
     attributes: ["student_id", "user_id"],
@@ -39,6 +87,13 @@ function handleError(res, error) {
       code: error.code,
       message: error.message,
       ...(error.details ? { details: error.details } : {}),
+    });
+  }
+  if (error.statusCode === 401 || error.statusCode === 403) {
+    return res.status(error.statusCode).json({
+      success: false,
+      code: error.statusCode === 401 ? "UNAUTHORIZED" : "FORBIDDEN_COLLEGE_SCOPE",
+      message: error.message,
     });
   }
   if (error.name === "SequelizeUniqueConstraintError") {
@@ -65,7 +120,8 @@ export const createCostSharingAgreement = async (req, res) => {
         message: "Only authorized Registrar, Admin, or Finance Officer roles may create agreements",
       });
     }
-    const agreement = await createAgreement(req.body, req.user.uid);
+    await assertManagerStudentScope(req, req.body?.student_id);
+    const agreement = await createAgreement(req.body || {}, req.user.uid);
     return res.status(201).json({ success: true, data: agreement });
   } catch (error) {
     return handleError(res, error);
@@ -81,7 +137,19 @@ export const listCostSharingAgreements = async (req, res) => {
         message: "Access denied",
       });
     }
-    const agreements = await listAgreements(req.query);
+    const scopedStudentIds = await getScopedStudentIds(req);
+    const query = req.query || {};
+    const filters = { ...query };
+    if (scopedStudentIds) {
+      filters.student_id = query.student_id
+        ? scopedStudentIds.includes(query.student_id)
+          ? query.student_id
+          : ["__NONE__"]
+        : scopedStudentIds.length
+          ? scopedStudentIds
+          : ["__NONE__"];
+    }
+    const agreements = await listAgreements(filters);
     return res.json({ success: true, count: agreements.length, data: agreements });
   } catch (error) {
     return handleError(res, error);
@@ -91,6 +159,7 @@ export const listCostSharingAgreements = async (req, res) => {
 export const getCostSharingAgreement = async (req, res) => {
   try {
     const agreement = await getAgreementById(req.params.agreementId);
+    await assertManagerAgreementScope(req, agreement);
 
     if (!isManager(req.user)) {
       const student = await resolveOwnedStudent(req);
@@ -118,7 +187,9 @@ export const updateCostSharingAgreement = async (req, res) => {
         message: "Only authorized Registrar, Admin, or Finance Officer roles may update agreements",
       });
     }
-    const agreement = await updateAgreement(req.params.agreementId, req.body, req.user.uid);
+    const existing = await getAgreementById(req.params.agreementId);
+    await assertManagerAgreementScope(req, existing);
+    const agreement = await updateAgreement(req.params.agreementId, req.body || {}, req.user.uid);
     return res.json({ success: true, data: agreement });
   } catch (error) {
     return handleError(res, error);
@@ -128,7 +199,9 @@ export const updateCostSharingAgreement = async (req, res) => {
 export const getStudentCostSharingAgreements = async (req, res) => {
   try {
     const { studentId } = req.params;
-    if (!isManager(req.user)) {
+    if (isManager(req.user)) {
+      await assertManagerStudentScope(req, studentId);
+    } else {
       const student = await resolveOwnedStudent(req);
       if (!student || student.student_id !== studentId) {
         return res.status(403).json({
@@ -149,7 +222,9 @@ export const getStudentCostSharingAgreements = async (req, res) => {
 export const getStudentCostSharingSummary = async (req, res) => {
   try {
     const { studentId } = req.params;
-    if (!isManager(req.user)) {
+    if (isManager(req.user)) {
+      await assertManagerStudentScope(req, studentId);
+    } else {
       const student = await resolveOwnedStudent(req);
       if (!student || student.student_id !== studentId) {
         return res.status(403).json({
@@ -170,6 +245,7 @@ export const getStudentCostSharingSummary = async (req, res) => {
 export const signCostSharingAgreement = async (req, res) => {
   try {
     const existing = await getAgreementById(req.params.agreementId);
+    await assertManagerAgreementScope(req, existing);
 
     if (!isManager(req.user)) {
       const student = await resolveOwnedStudent(req);
@@ -199,11 +275,13 @@ export const updateCostSharingClearance = async (req, res) => {
       });
     }
 
+    const existing = await getAgreementById(req.params.agreementId);
+    await assertManagerAgreementScope(req, existing);
     const agreement = await updateClearance(
       req.params.agreementId,
       {
-        clearance_status: req.body.clearance_status,
-        remarks: req.body.remarks,
+        clearance_status: req.body?.clearance_status,
+        remarks: req.body?.remarks,
       },
       req.user.uid
     );
@@ -216,7 +294,7 @@ export const updateCostSharingClearance = async (req, res) => {
 export const getCostSharingEligibility = async (req, res) => {
   try {
     const { studentId } = req.params;
-    const { academic_year, semester } = req.query;
+    const { academic_year, semester } = req.query || {};
 
     if (!academic_year || !semester) {
       return res.status(400).json({
@@ -226,7 +304,9 @@ export const getCostSharingEligibility = async (req, res) => {
       });
     }
 
-    if (!isManager(req.user)) {
+    if (isManager(req.user)) {
+      await assertManagerStudentScope(req, studentId);
+    } else {
       const student = await resolveOwnedStudent(req);
       if (!student || student.student_id !== studentId) {
         return res.status(403).json({

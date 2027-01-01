@@ -3,7 +3,31 @@ import { FeeStructure } from "../model/FeeStructure.js";
 import { StudentFee } from "../model/StudentFees.js";
 import { Student } from "../model/Student.js";
 import { Class } from "../model/Class.js";
+import { Department } from "../model/Department.js";
+import { Course } from "../model/Course.js";
 import PDFDocument from 'pdfkit';
+import { isAdminUser, isCentralRegistrar, isFinanceUser, isRegistrarUser, isStudentUser } from "../middleware/scopeMiddleware.js";
+
+const canManageReceipt = async (user, student) => {
+  if (isAdminUser(user) || isFinanceUser(user) || isCentralRegistrar(user)) return true;
+  if (!isRegistrarUser(user) || !user.college_id) return false;
+
+  let departmentId = student.department_id;
+  if (!departmentId && student.course_id) {
+    const course = await Course.findOne({
+      where: { course_id: student.course_id },
+      attributes: ["department_id"],
+    });
+    departmentId = course?.department_id;
+  }
+  if (!departmentId) return false;
+
+  const department = await Department.findOne({
+    where: { department_id: departmentId },
+    attributes: ["college_id"],
+  });
+  return String(department?.college_id) === String(user.college_id);
+};
 
 // ==========================================
 // Helper: fetch receipt data for a payment
@@ -19,11 +43,17 @@ const getReceiptData = async (payment_id, course_id, requestingUser = null) => {
   });
   if (!student) throw new Error("Student not found or not in your course");
 
-  // IDOR check: students can only access their own receipts
-  if (requestingUser && requestingUser.role === "Student" && student.user_id !== requestingUser.uid) {
-    const forbidden = new Error("Access denied: You can only view your own receipts");
-    forbidden.statusCode = 403;
-    throw forbidden;
+  // Students can only access their own receipts. Faculty and other instructional
+  // roles must not be able to enumerate payments merely because they share a course.
+  if (requestingUser) {
+    const isOwnStudentReceipt = isStudentUser(requestingUser)
+      && String(student.user_id) === String(requestingUser.uid);
+    const canManageReceipts = await canManageReceipt(requestingUser, student);
+    if (!isOwnStudentReceipt && !canManageReceipts) {
+      const forbidden = new Error("Access denied: You can only view your own receipts");
+      forbidden.statusCode = 403;
+      throw forbidden;
+    }
   }
 
   // Fetch class
@@ -117,7 +147,7 @@ export const getStudentReceipts = async (req, res) => {
     if (!user_id) {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
-    if (req.user?.role !== 'Student') {
+    if (!isStudentUser(req.user)) {
       return res.status(403).json({ success: false, message: "Access denied: Students only" });
     }
     if (!course_id) {

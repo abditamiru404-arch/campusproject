@@ -6,17 +6,7 @@ import { BRANDING } from "../config/branding";
 import { getUserRole } from "../utils/auth";
 import { getDashboardPath, getRoleLabel, normalizeRole } from "../utils/roles";
 
-/**
- * Panel sidebar.
- *
- * Behaviour preserved (drawer on mobile, collapsible on desktop, logout at the
- * bottom) with the audit fixes applied:
- *  • role falls back to the stored session instead of depending solely on
- *    `/api/dashboard` (that endpoint returns 400 for registrar and department
- *    head accounts, which used to leave those users with an empty sidebar)
- *  • landmark + label for assistive technology, `aria-hidden` backdrop
- *  • Esc closes the mobile drawer
- */
+/** Role-aware responsive panel navigation with an accessible mobile drawer. */
 const SideBarDashboard = ({ onLogoutClick, role }) => {
   const { sidebarOpen, toggleSidebar } = useSidebar();
 

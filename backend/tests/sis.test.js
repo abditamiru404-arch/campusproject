@@ -59,6 +59,22 @@ test("authMiddleware verifies valid JWT and attaches req.user", () => {
   assert.equal(req.user.course_id, "ECEG");
 });
 
+test("authMiddleware does not accept a bearer token as a session", () => {
+  process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret";
+  const token = jwt.sign({ uid: 1, role: "Admin" }, process.env.JWT_SECRET);
+  const req = { cookies: {}, headers: { authorization: `Bearer ${token}` } };
+  const res = createMockRes();
+  let nextCalled = false;
+
+  authMiddleware(req, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.code, "NOT_SIGNED_IN");
+});
+
 test("adminMiddleware blocks non-Admin roles with 403", () => {
   const req = { user: { role: "Student" } };
   const res = createMockRes();

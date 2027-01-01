@@ -56,6 +56,7 @@ import {
   errorHandler,
 } from "./src/middleware/errorResponses.js";
 import { apiLimiter } from "./src/middleware/rateLimiter.js";
+import { authMiddleware } from "./src/middleware/authMiddleware.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -126,7 +127,10 @@ app.use(responseTimeLogger);
 // Safe JSON error bodies for every route, old or new (see
 // src/middleware/errorResponses.js — technical detail is logged, never returned).
 app.use(errorResponseSanitizer);
-app.use("/uploads", express.static("uploads"));
+// Never expose the whole uploads tree: learning materials are authorised by
+// /api/learning-materials/:id/download. Profile images are the only static
+// files, and even those require an authenticated session.
+app.use("/uploads/profiles", authMiddleware, express.static("uploads/profiles"));
 
 // Verify database connection on startup (skip noisy connection attempt during isolated unit tests)
 if (process.env.NODE_ENV !== "test") {

@@ -53,24 +53,24 @@ export default function SendNotificationAdmin() {
       message: data.message,
     };
 
-    // ALL USERS (COURSE)//this is done
+    // Send to every user in the sender's course.
     if (data.sendTo === "Course") {
       payload.target_type = "COURSE";
     }
 
-    // ALL STUDENTS
+    // Send to all students.
     else if (data.sendTo === "Student") {
       payload.target_type = "ROLE";
       payload.receiver_role = "Student";
     }
 
-    // ALL FACULTY
+    // Send to all faculty.
     else if (data.sendTo === "Faculty") {
       payload.target_type = "ROLE";
       payload.receiver_role = "Faculty";
     }
 
-    // SPECIFIC CLASS this is done 
+    // Send to selected classes.
     else if (data.sendTo === "Class") {
       if (selectedItems.length === 0) {
         showToast("Please select at least one class", "error")
@@ -81,7 +81,7 @@ export default function SendNotificationAdmin() {
       payload.class_id = selectedItems.map((c) => c.id);
     }
 
-    // INDIVIDUAL
+    // Send to selected recipients.
     else if (data.sendTo === "Individual") {
       if (selectedItems.length === 0) {
         showToast("Please select at least one user", "error")

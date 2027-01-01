@@ -7,20 +7,7 @@ import api from "../../api/axios";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { useToast } from "../../context/ToastContext";
 
-/**
- * Learning materials (student view).
- *
- * Fixes:
- *  • loading, error and empty states (the list used to render nothing at all,
- *    so an empty or failed response was indistinguishable from a broken page)
- *  • the duplicate initial request (mount effect + filter effect both fetched
- *    "all materials") is gone
- *  • download no longer builds a URL from `api.defaults.baseURL`, which is
- *    `undefined` when the app is served behind a relative base URL. It now
- *    requests the file through the axios instance (so the auth cookie is sent)
- *    and opens a blob URL, with an explicit failure toast.
- *  • `console.log` of the raw API payload removed.
- */
+/** Student learning materials with loading, error, empty, and download states. */
 export default function ViewLearningMaterial() {
   const { showToast } = useToast();
 

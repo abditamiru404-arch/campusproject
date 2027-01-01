@@ -26,7 +26,7 @@ export const generateFacultyId = async(course_id)=>{
         return facultyId;
     }
     catch(error){
-        console.log("error generating the faculty id ",error);
+        console.error("Error generating faculty id:", error);
         throw error;
     }
 }

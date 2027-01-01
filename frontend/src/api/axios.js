@@ -27,19 +27,15 @@ api.interceptors.request.use((config) => {
     config.headers["X-Request-Id"] = createRequestId();
   }
 
-  // Authentication relies solely on the HttpOnly session cookie, which axios
-  // sends automatically because `withCredentials: true`. We deliberately do NOT
-  // attach a `Authorization: Bearer` header from localStorage: the token would
-  // be readable by any script (XSS) and defeat the HttpOnly protection the
-  // cookie is meant to provide. `sendToLogin` below clears any stale entry.
+  // The HttpOnly cookie is the only session credential; never attach a
+  // localStorage bearer token.
   return config;
 });
 
 const isAuthCall = (url = "") => /\/api\/auth\/(login|register|logout)/.test(url);
 const onLoginPage = () => typeof window !== "undefined" && window.location.pathname.includes(LOGIN_PATH);
 
-// One redirect for a burst of 401s: a dashboard fires five requests, the user
-// should still land on the login page once, and come back to where they were.
+// Coalesce simultaneous 401 responses into one login redirect.
 let redirecting = false;
 
 const sendToLogin = () => {
@@ -48,8 +44,7 @@ const sendToLogin = () => {
   localStorage.removeItem("user");
   localStorage.removeItem("token");
   const from = `${window.location.pathname}${window.location.search}`;
-  // `reason` makes the login page say why the user is back here; a silent
-  // redirect looked like the sign-in had done nothing at all.
+  // Explain the expired session and preserve the attempted destination.
   const params = new URLSearchParams({ reason: "expired" });
   if (from && from !== "/") params.set("from", from);
   window.location.assign(`${LOGIN_PATH}?${params.toString()}`);
@@ -66,8 +61,7 @@ api.interceptors.response.use(
       sendToLogin();
     }
 
-    // Keep the mapped sentence on the error so callers that log or display it
-    // never have to re-implement the rules (and never show a raw DB message).
+    // Give callers one safe, consistent error message.
     if (typeof error === "object" && error !== null && !error.userMessage) {
       error.userMessage = getApiErrorMessage(error);
     }

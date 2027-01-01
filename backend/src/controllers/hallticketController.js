@@ -5,6 +5,7 @@ import { ExamTimetable } from "../model/ExamTimetable.js";
 import { Student } from "../model/Student.js";
 import { Class } from "../model/Class.js";
 import { Subject } from "../model/Subject.js";
+import { isAdminUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 
 // ==========================================
 // GENERATE HALL TICKETS (Admin only) – POST with body filters
@@ -14,7 +15,7 @@ export const generateHallTickets = async (req, res) => {
     const { academic_year, semester, exam_id, exam_type } = req.body;
     const course_id = req.user?.course_id;
 
-    if (req.user?.role !== 'Admin') {
+    if (!isAdminUser(req.user)) {
       return res.status(403).json({ success: false, message: "Access denied: Admin only" });
     }
     if (!course_id) {
@@ -124,7 +125,7 @@ export const getMyHallTickets = async (req, res) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    if (req.user?.role !== "Student") {
+    if (!isStudentUser(req.user)) {
       return res.status(403).json({ success: false, message: "Access denied: Students only" });
     }
 

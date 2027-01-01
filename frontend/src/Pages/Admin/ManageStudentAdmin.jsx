@@ -13,22 +13,7 @@ import { getApiErrorMessage } from "../../utils/apiError";
 import { useConfirm } from "../../context/ConfirmContext";
 import { useToast } from "../../context/ToastContext";
 
-/**
- * Manage students.
- *
- * Improvements over the previous version:
- *  • loading / error / empty states are distinct (a failed request used to show
- *    "No results found for """ as if the university had no students)
- *  • errors are surfaced to the user, not only `console.error`'d
- *  • pagination + column sorting for the full student list (the table used to
- *    render every record at once)
- *  • `window.confirm` and its unlabelled duplicate "Delete" action replaced by
- *    the shared ConfirmDialog — the "Delete" button called the same
- *    account-status endpoint as the toggle, so it is now a single, honestly
- *    labelled action
- *  • responsive: the table becomes record cards below `md`
- *  • `student.User?.status` is explained with a text badge, not colour alone
- */
+/** Student directory with search, filtering, pagination, and account-status actions. */
 const ManageStudentAdmin = () => {
   const navigate = useNavigate();
   const { showConfirm } = useConfirm();

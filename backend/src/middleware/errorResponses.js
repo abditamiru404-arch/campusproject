@@ -1,21 +1,8 @@
 /**
- * Centralised, safe API error responses.
- *
- * The controllers in this codebase answer in several shapes and ~180 of them
- * return `error.message` directly (`res.status(500).json({ message: error.message })`).
- * Rewriting every handler would be a large, risky change, so the sanitising is
- * done once, here, for every JSON response:
- *
- *   · 5xx: the technical message is logged server-side and replaced with a safe
- *     sentence plus `code` and `requestId` — database text, stack traces, table
- *     or column names never leave the server;
- *   · 4xx: the message is kept (it is usually written for the user), unless it
- *     looks like a driver/SQL/stack message, in which case it is mapped to a
- *     safe equivalent (duplicate → 409, relation in use → 409, database down → 503);
- *   · `stack` and technical entries inside `errors`/`details` are always stripped;
- *   · every response carries `requestId` so support can find the server log line.
- *
- * Import `installErrorResponses(app)` once in `app.js`, before the routes.
+ * Centralised safe API error responses. `app.js` installs the sanitizer before
+ * the routes so both legacy and new controllers inherit the same contract:
+ * technical 5xx details are logged but replaced, technical 4xx fields are
+ * mapped to safe messages, and responses carry a correlation `requestId`.
  */
 import { logFailure, looksTechnical } from "./requestContext.js";
 
@@ -107,9 +94,26 @@ export const sanitizeBody = (req, res, body) => {
 
   const status = res.statusCode;
   const requestId = req.requestId || null;
-  const original = typeof body.message === "string" ? body.message : undefined;
+  const original = typeof body.message === "string"
+    ? body.message
+    : typeof body.error === "string"
+      ? body.error
+      : undefined;
   const technical = original ? classifyTechnicalMessage(original) : null;
   const next = { ...body };
+  const withSafeMessage = (message, code) => {
+    const safe = {
+      ...next,
+      success: false,
+      code: next.code || code,
+      message,
+      ...(requestId ? { requestId } : {}),
+    };
+    // Legacy controllers use `error`; never leave the raw value beside the
+    // sanitized `message` field.
+    delete safe.error;
+    return safe;
+  };
 
   // `errors` is the documented field-level shape; `details` is what the older
   // validation middleware returns. Keep both, minus anything technical.
@@ -149,36 +153,21 @@ export const sanitizeBody = (req, res, body) => {
         ...(requestId ? { requestId } : {}),
       };
     }
-    return {
-      ...next,
-      success: false,
-      code: next.code || safe.code,
-      message: safe.message,
-      ...(requestId ? { requestId } : {}),
-    };
+    return withSafeMessage(safe.message, safe.code);
   }
 
   if (typeof original === "string" && TERSE_MESSAGES[original.trim().toLowerCase()]) {
     const widened = TERSE_MESSAGES[original.trim().toLowerCase()];
-    return {
-      ...next,
-      success: false,
-      code: next.code || widened.code,
-      message: widened.message,
-      ...(requestId ? { requestId } : {}),
-    };
+    return withSafeMessage(widened.message, widened.code);
   }
 
   if (typeof original === "string" && looksTechnical(original)) {
-    return {
-      success: false,
-      code: next.code || "REQUEST_FAILED",
-      message:
-        status === 404
-          ? "The requested record could not be found."
-          : "The request could not be completed. Please check the information and try again.",
-      ...(requestId ? { requestId } : {}),
-    };
+    return withSafeMessage(
+      status === 404
+        ? "The requested record could not be found."
+        : "The request could not be completed. Please check the information and try again.",
+      next.code || "REQUEST_FAILED",
+    );
   }
 
   return { ...next, ...(requestId ? { requestId } : {}) };
