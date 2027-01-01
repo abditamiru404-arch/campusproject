@@ -1,20 +1,35 @@
-// students report  routes
 import express from "express";
-import { getStudentDateWiseReport , getClassWiseReport ,getClassesForDatewiseReport ,getSubjectsAndStudentForDatewiseReport , getOverallClassAttendancereport} from "../controllers/studentReportController.js";
-import { adminMiddleware, authMiddleware } from "../middleware/authMiddleware.js";
+import {
+  getStudentDateWiseReport,
+  getClassWiseReport,
+  getClassesForDatewiseReport,
+  getSubjectsAndStudentForDatewiseReport,
+  getOverallClassAttendancereport,
+} from "../controllers/studentReportController.js";
+import { adminOrFacultyMiddleware, authMiddleware } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+const reportManager = adminOrFacultyMiddleware;
 
-// Route to get date wise attendance report for a student
-router.get("/student/date-wise-report", authMiddleware, getStudentDateWiseReport);
+router.get("/student/date-wise-report", authMiddleware, reportManager, getStudentDateWiseReport);
+router.get("/student/class-wise-report", authMiddleware, reportManager, getClassWiseReport);
+router.get(
+  "/student/classes-for-datewise-report",
+  authMiddleware,
+  reportManager,
+  getClassesForDatewiseReport,
+);
+router.get(
+  "/student/subjects-and-students-for-datewise-report",
+  authMiddleware,
+  reportManager,
+  getSubjectsAndStudentForDatewiseReport,
+);
+router.get(
+  "/student/overall-class-wise",
+  authMiddleware,
+  reportManager,
+  getOverallClassAttendancereport,
+);
 
-// Route to get class wise attendance report
-router.get("/student/class-wise-report", authMiddleware, getClassWiseReport);
-
-// Route to get classes for datewise report
-router.get("/student/classes-for-datewise-report", authMiddleware, getClassesForDatewiseReport);
-// Route to get subjects and students for datewise report
-router.get("/student/subjects-and-students-for-datewise-report", authMiddleware, getSubjectsAndStudentForDatewiseReport);
-
-router.get("/student/overall-class-wise" , authMiddleware ,getOverallClassAttendancereport )
 export default router;

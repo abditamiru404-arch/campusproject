@@ -8,19 +8,94 @@ import {
   Faculty,
   SubjectPrerequisite,
   SemesterResult,
+  Department,
+  Course,
 } from "../model/index.js";
-import { resolveCollegeScope, isCollegeRegistrar, isCentralRegistrar } from "../middleware/scopeMiddleware.js";
+import { isAdminUser, resolveCollegeScope } from "../middleware/scopeMiddleware.js";
 import { checkCostSharingClearance } from "../services/costSharingService.js";
 
 const MAX_SEMESTER_CREDITS = 21;
 
+const transactionOptions = (transaction) => (transaction ? { transaction } : {});
+
+/** Students store a department directly, or reach it through their course. */
+const findStudentDepartment = async (student, transaction = null) => {
+  const options = transactionOptions(transaction);
+  if (student?.department_id) {
+    return Department.findOne({
+      where: { department_id: student.department_id },
+      attributes: ["department_id", "college_id"],
+      ...options,
+    });
+  }
+  if (!student?.course_id) return null;
+  const course = await Course.findOne({
+    where: { course_id: student.course_id },
+    attributes: ["department_id"],
+    ...options,
+  });
+  if (!course?.department_id) return null;
+  return Department.findOne({
+    where: { department_id: course.department_id },
+    attributes: ["department_id", "college_id"],
+    ...options,
+  });
+};
+
+/** Never put a non-existent students.college_id column in a query. */
+const assertStudentCollegeScope = async (user, student, transaction = null) => {
+  const collegeId = resolveCollegeScope(user);
+  if (!collegeId) return student;
+  const department = await findStudentDepartment(student, transaction);
+  if (!department || department.college_id !== collegeId) {
+    const error = new Error("Access denied: student is outside your college scope");
+    error.statusCode = 403;
+    error.code = "FORBIDDEN_COLLEGE_SCOPE";
+    throw error;
+  }
+  return student;
+};
+
+const assertSectionCollegeScope = async (user, section, transaction = null) => {
+  const collegeId = resolveCollegeScope(user);
+  if (!collegeId) return section;
+  const options = transactionOptions(transaction);
+  const subject = section.Subject || await Subject.findOne({
+    where: { subject_id: section.subject_id },
+    attributes: ["course_id"],
+    ...options,
+  });
+  const course = subject?.course_id
+    ? await Course.findOne({ where: { course_id: subject.course_id }, attributes: ["department_id"], ...options })
+    : null;
+  const department = course?.department_id
+    ? await Department.findOne({ where: { department_id: course.department_id }, attributes: ["college_id"], ...options })
+    : null;
+  if (!department || department.college_id !== collegeId) {
+    const error = new Error("Access denied: section is outside your college scope");
+    error.statusCode = 403;
+    error.code = "FORBIDDEN_COLLEGE_SCOPE";
+    throw error;
+  }
+  return section;
+};
+
+const findRequestStudent = async (req, transaction = null) => {
+  const isAdmin = isAdminUser(req.user);
+  const requestedStudentId = isAdmin && (req.body?.student_id || req.query?.student_id);
+  const student = await Student.findOne({
+    where: requestedStudentId
+      ? { student_id: requestedStudentId }
+      : { user_id: req.user.uid },
+    ...transactionOptions(transaction),
+  });
+  if (student) await assertStudentCollegeScope(req.user, student, transaction);
+  return student;
+};
+
 export const getMyEnrollments = async (req, res) => {
   try {
-    const resolvedCollegeId = resolveCollegeScope(req.user);
-    const student = await Student.findOne({ 
-      where: { user_id: req.user.uid },
-      ...(resolvedCollegeId && { college_id: resolvedCollegeId }),
-      attributes: ["student_id"] });
+    const student = await findRequestStudent(req);
     if (!student) {
       return res.status(404).json({ success: false, code: "STUDENT_NOT_FOUND", message: "Student profile not found" });
     }
@@ -42,6 +117,9 @@ export const getMyEnrollments = async (req, res) => {
 
     return res.json({ success: true, data: enrollments });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, code: error.code || "ACCESS_DENIED", message: error.message });
+    }
     console.error("GetMyEnrollments Error:", error);
     return res.status(500).json({ success: false, code: "INTERNAL_ERROR", message: "Internal server error" });
   }
@@ -50,11 +128,8 @@ export const getMyEnrollments = async (req, res) => {
 export const enrollInSection = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const resolvedCollegeId = resolveCollegeScope(req.user);
-    const student =
-      req.user.role === "Admin" && req.body.student_id
-        ? await Student.findOne({ where: { student_id: req.body.student_id }, transaction: t, ...(resolvedCollegeId && { college_id: resolvedCollegeId }) })
-        : await Student.findOne({ where: { user_id: req.user.uid }, transaction: t, ...(resolvedCollegeId && { college_id: resolvedCollegeId }) });
+    const { section_id } = req.body;
+    const student = await findRequestStudent(req, t);
 
     if (!student) {
       await t.rollback();
@@ -71,6 +146,7 @@ export const enrollInSection = async (req, res) => {
       await t.rollback();
       return res.status(404).json({ success: false, code: "SECTION_NOT_FOUND", message: "Section not found" });
     }
+    await assertSectionCollegeScope(req.user, section, t);
 
     // Cost-sharing clearance gate for the target academic year and semester
     const clearance = await checkCostSharingClearance(
@@ -91,7 +167,7 @@ export const enrollInSection = async (req, res) => {
     }
 
     const today = new Date().toISOString().slice(0, 10);
-    if (req.user.role !== "Admin") {
+    if (!isAdminUser(req.user)) {
       if (!section.Semester?.is_active || today > section.Semester.add_drop_deadline) {
         await t.rollback();
         return res.status(422).json({
@@ -191,6 +267,9 @@ export const enrollInSection = async (req, res) => {
     return res.status(201).json({ success: true, data: enrollment });
   } catch (error) {
     await t.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, code: error.code || "ACCESS_DENIED", message: error.message });
+    }
     if (error.name === "SequelizeUniqueConstraintError") {
       return res.status(409).json({
         success: false,
@@ -217,7 +296,7 @@ export const dropEnrollment = async (req, res) => {
       return res.status(404).json({ success: false, code: "ENROLLMENT_NOT_FOUND", message: "Enrollment not found" });
     }
 
-    if (req.user.role !== "Admin") {
+    if (!isAdminUser(req.user)) {
       const student = await Student.findOne({ where: { user_id: req.user.uid }, transaction: t });
       if (!student || student.student_id !== enrollment.student_id) {
         await t.rollback();
@@ -248,6 +327,9 @@ export const dropEnrollment = async (req, res) => {
     return res.json({ success: true, message: "Course dropped successfully" });
   } catch (error) {
     await t.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, code: error.code || "ACCESS_DENIED", message: error.message });
+    }
     console.error("DropEnrollment Error:", error);
     return res.status(500).json({ success: false, code: "INTERNAL_ERROR", message: "Internal server error" });
   }
@@ -255,12 +337,9 @@ export const dropEnrollment = async (req, res) => {
 
 export const getStudentTranscript = async (req, res) => {
   try {
-    const student = await Student.findOne({
-      where: { user_id: req.user.uid },
-      attributes: ["student_id", "name", "email", "course_id", "academic_status", "admission_year"],
-    });
+    const student = await findRequestStudent(req);
 
-if (!student) {
+    if (!student) {
       return res.status(404).json({ success: false, code: "STUDENT_NOT_FOUND", message: "Student profile not found" });
     }
 
@@ -292,6 +371,9 @@ if (!student) {
       semesterResults,
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, code: error.code || "ACCESS_DENIED", message: error.message });
+    }
     console.error("GetStudentTranscript Error:", error);
     return res.status(500).json({ success: false, code: "INTERNAL_ERROR", message: "Internal server error" });
   }

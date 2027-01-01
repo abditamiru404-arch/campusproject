@@ -7,6 +7,8 @@ import { StudentMarks } from "../model/StudentMarks.js";
 import { SubjectComponent } from "../model/SubjectComponent.js";
 import { Exam } from "../model/Exam.js";
 import { Subject } from "../model/Subject.js";
+import { evaluateRetakeGpaPolicy, toGpaAttempt } from "../policies/lifecyclePolicy.js";
+import { isStudentUser } from "../middleware/scopeMiddleware.js";
 
 // ==========================================
 // GET ALL SEMESTER RESULTS FOR LOGGED-IN STUDENT
@@ -19,7 +21,7 @@ export const getMyResults = async (req, res) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    if (req.user?.role !== "Student") {
+    if (!isStudentUser(req.user)) {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
@@ -109,6 +111,10 @@ export const getMyResults = async (req, res) => {
         {
           model: Subject,
           attributes: ["subject_id", "subject_name", "credit"]
+        },
+        {
+          model: Exam,
+          attributes: ["exam_id", "semester", "academic_year"]
         }
       ],
       order: [["subject_id", "ASC"]]
@@ -168,42 +174,43 @@ export const getMyResults = async (req, res) => {
     // ==========================================
     // CUMULATIVE CALCULATION
     // ==========================================
-    let runningTotalCredits = 0;
-    let runningEarnedCredits = 0;
-    let runningGradePoints = 0;
-
+    const attempts = [];
     const semesterResultsWithCumulative = [];
 
     for (const sr of semesterResults) {
-      const sgpa = sr.sgpa;
-      const totalCredits = sr.total_credits;
-      const earnedCredits = sr.earned_credits;
-
-      runningTotalCredits += totalCredits;
-      runningEarnedCredits += earnedCredits;
-      runningGradePoints += sgpa * totalCredits;
-
-      const cumulativeCGPA = runningTotalCredits
-        ? (runningGradePoints / runningTotalCredits).toFixed(2)
-        : 0;
+      const examAttempts = subjectResults
+        .filter((result) => Number(result.exam_id) === Number(sr.exam_id))
+        .map((result) => toGpaAttempt(result));
+      if (examAttempts.length === 0) {
+        // Preserve legacy semester-only rows in the cumulative calculation.
+        examAttempts.push({
+          course_id: `semester:${sr.exam_id}`,
+          credit_hours: Number(sr.total_credits) || 0,
+          grade_points: Number(sr.sgpa) || 0,
+          enrollment_status: sr.result_status === "PASS" ? "completed" : "failed",
+          term_id: sr.exam_id,
+        });
+      }
+      attempts.push(...examAttempts);
+      const cumulative = evaluateRetakeGpaPolicy(attempts);
 
       semesterResultsWithCumulative.push({
-        exam_id: sr.Exam.exam_id,
-        exam_name: sr.Exam.name,
-        exam_type: sr.Exam.exam_type,
-        semester: sr.Exam.semester,
-        academic_year: sr.Exam.academic_year || sr.academic_year,
+        exam_id: sr.Exam?.exam_id || sr.exam_id,
+        exam_name: sr.Exam?.name,
+        exam_type: sr.Exam?.exam_type,
+        semester: sr.Exam?.semester || sr.semester,
+        academic_year: sr.Exam?.academic_year || sr.academic_year,
 
         // Current semester
-        total_credits: totalCredits,
-        earned_credits: earnedCredits,
-        sgpa: sgpa,
+        total_credits: sr.total_credits,
+        earned_credits: sr.earned_credits,
+        sgpa: sr.sgpa,
 
-        // Cumulative
-        cumulative_total_credits: runningTotalCredits,
-        cumulative_earned_credits: runningEarnedCredits,
-        cumulative_grade_points: parseFloat(runningGradePoints.toFixed(2)),
-        cgpa: parseFloat(cumulativeCGPA),
+        // Cumulative, using the latest attempt for each subject
+        cumulative_total_credits: cumulative.attemptedCredits,
+        cumulative_earned_credits: cumulative.earnedCredits,
+        cumulative_grade_points: cumulative.totalQualityPoints,
+        cgpa: cumulative.cumulativeGpa,
 
         result_status: sr.result_status,
         subjects: subjectResultsMap[sr.exam_id] || []

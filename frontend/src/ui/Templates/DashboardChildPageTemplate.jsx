@@ -1,13 +1,6 @@
 import PageHeader from "../common/PageHeader";
 
-/**
- * Standard page shell for dashboard child pages (forms, reports, detail views).
- *
- * Same API (`title`, `desc`, `children`, `width`) so no page had to change, but:
- *   · padding/vertical rhythm now comes from the design tokens
- *   · `width="max-w-full"` pages no longer overflow on mobile
- *   · the back button is optional (`showBackButton={false}`) for dashboard roots
- */
+/** Shared shell for dashboard forms, reports, and detail views. */
 const DashboardChildPageTemplate = ({
   title,
   desc,

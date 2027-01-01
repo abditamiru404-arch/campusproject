@@ -2,8 +2,34 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { Sequelize } from "sequelize";
-import { User, Role, Admin, Faculty, Student, Registrar, College, Department } from "../model/index.js";
+import { User, Role, Admin, Faculty, Student, Registrar, College, Department, Course } from "../model/index.js";
 import { isSelfServiceRole } from "../policies/registrationPolicy.js";
+import { sequelize } from "../config/db.js";
+import { isAdminUser, isCentralRegistrar, isDepartmentHead, isFacultyUser, isRegistrarUser, isStudentUser } from "../middleware/scopeMiddleware.js";
+
+const findDepartmentForCourse = async (courseId, options = {}) => {
+  if (!courseId) return null;
+  const course = await Course.findOne({
+    where: { course_id: courseId },
+    attributes: ["department_id"],
+    ...(options.transaction ? { transaction: options.transaction } : {}),
+  });
+  if (!course?.department_id) return null;
+  return Department.findOne({
+    where: { department_id: course.department_id },
+    ...options,
+  });
+};
+
+const findDepartmentForStudent = async (student, options = {}) => {
+  if (student?.department_id) {
+    return Department.findOne({
+      where: { department_id: student.department_id },
+      ...options,
+    });
+  }
+  return findDepartmentForCourse(student?.course_id, options);
+};
 
 export const login = async (req, res) => {
   try {
@@ -75,26 +101,27 @@ export const login = async (req, res) => {
     let college_id = null;
     let college_name = null;
     let faculty_id = null;
+    let student_id = null;
     let is_department_head = false;
     let head_department_id = null;
     let department_name = null;
     const role = user.Role.role_name;
 
-    if (role === "Admin") {
+    if (isAdminUser(role)) {
       courseData = await Admin.findOne({
         where: { user_id: user.user_id },
         attributes: ["course_id", "name"],
       });
-    } else if (role === "Registrar" || role === "central_registrar" || role === "college_registrar") {
+    } else if (isRegistrarUser(role)) {
       courseData = await Registrar.findOne({
         where: { user_id: user.user_id },
         attributes: ["registrar_id", "scope_type", "college_id", "full_name"],
         include: [{ model: College, attributes: ["college_name"], required: false }],
       });
-      scope_type = role === "central_registrar" ? "CENTRAL" : courseData?.scope_type || "COLLEGE";
+      scope_type = isCentralRegistrar({ role, scope_type: courseData?.scope_type }) ? "CENTRAL" : courseData?.scope_type || "COLLEGE";
       college_id = courseData?.college_id || null;
       college_name = courseData?.College?.college_name || null;
-    } else if (role === "Faculty" || role === "faculty" || role === "DepartmentHead" || role === "department_head") {
+    } else if (isFacultyUser(role)) {
       courseData = await Faculty.findOne({
         where: { user_id: user.user_id },
         attributes: ["faculty_id", "course_id", "name"],
@@ -107,27 +134,35 @@ export const login = async (req, res) => {
             include: [{ model: College, attributes: ["college_name"], required: false }],
           })
         : null;
-      if (headDept || role === "DepartmentHead" || role === "department_head") {
+      const dept = headDept || await findDepartmentForCourse(courseData?.course_id, {
+        attributes: ["department_id", "department_name", "college_id"],
+        include: [{ model: College, attributes: ["college_name"], required: false }],
+      });
+      if (headDept || isDepartmentHead(role)) {
         is_department_head = true;
-        head_department_id = headDept?.department_id || courseData?.course_id || null;
-        department_name = headDept?.department_name || null;
-        college_id = headDept?.college_id || null;
-        college_name = headDept?.College?.college_name || null;
-      } else if (courseData?.course_id) {
-        const dept = await Department.findOne({
-          where: { department_id: courseData.course_id },
-          attributes: ["department_id", "department_name", "college_id"],
-          include: [{ model: College, attributes: ["college_name"], required: false }],
-        });
+        head_department_id = dept?.department_id || null;
         department_name = dept?.department_name || null;
         college_id = dept?.college_id || null;
         college_name = dept?.College?.college_name || null;
+      } else if (dept) {
+        department_name = dept.department_name || null;
+        college_id = dept.college_id || null;
+        college_name = dept.College?.college_name || null;
       }
-    } else if (role === "Student") {
+    } else if (isStudentUser(role)) {
       courseData = await Student.findOne({
         where: { user_id: user.user_id },
-        attributes: ["course_id", "department_id", "name"],
+        attributes: ["student_id", "course_id", "department_id", "name"],
       });
+      student_id = courseData?.student_id || null;
+      const dept = await findDepartmentForStudent(courseData, {
+        attributes: ["department_id", "department_name", "college_id"],
+        include: [{ model: College, attributes: ["college_name"], required: false }],
+      });
+      if (dept) {
+        college_id = dept.college_id || null;
+        college_name = dept.College?.college_name || null;
+      }
     }
 
     const course_id = courseData?.course_id || courseData?.department_id || null;
@@ -141,6 +176,7 @@ export const login = async (req, res) => {
         scope_type,
         college_id,
         faculty_id,
+        student_id,
         is_department_head,
         head_department_id,
         name,
@@ -179,7 +215,6 @@ export const login = async (req, res) => {
 
     return res.json({
       message: "Login successful",
-      token,
       role,
       name,
       course_id,
@@ -187,6 +222,7 @@ export const login = async (req, res) => {
       college_id,
       college_name,
       faculty_id,
+      student_id,
       is_department_head,
       head_department_id,
       department_name,
@@ -212,81 +248,177 @@ export const logout = async(req, res) => {
 
 // Register a new user
 export const register = async (req, res) => {
+  const username = String(req.body?.username || "").trim();
+  const password = req.body?.password;
+  const requestedRole = String(req.body?.role_name || "").trim().toLowerCase();
+
+  if (username.length < 3 || !password || password.length < 6 || !requestedRole) {
+    return res.status(400).json({ success: false, message: "Username, password (6+ characters), and role are required" });
+  }
+  if (!isSelfServiceRole(requestedRole)) {
+    return res.status(403).json({
+      success: false,
+      code: "REGISTRATION_NOT_ALLOWED",
+      message: "Self-registration is only available for student and faculty accounts. Please contact an administrator to create other account types.",
+    });
+  }
+
+  const t = await sequelize.transaction();
   try {
-    const { username, password, role_name } = req.body;
-
-    if (!username || !password || !role_name) {
-      return res.status(400).json({ message: "Username, password, and role are required" });
-    }
-
-    const requestedRole = String(role_name || "").trim().toLowerCase();
-
-    if (!isSelfServiceRole(requestedRole)) {
-      return res.status(403).json({
-        success: false,
-        code: "REGISTRATION_NOT_ALLOWED",
-        message:
-          "Self-registration is only available for student and faculty accounts. Please contact an administrator to create other account types.",
-      });
-    }
-
-    // Find the role by role_name (case-insensitive — the codebase uses both
-    // "Admin" and "admin" spellings across seeders, controllers and redirects).
     const role = await Role.findOne({
       where: Sequelize.where(Sequelize.fn("LOWER", Sequelize.col("role_name")), requestedRole),
+      transaction: t,
     });
     if (!role) {
-      return res.status(400).json({ success: false, message: "Invalid role name" });
+      const error = new Error("Invalid role name");
+      error.statusCode = 400;
+      throw error;
     }
 
-    // Check if user already exists
-    const existingUser = await User.findOne({ where: { username } });
+    const {
+      name,
+      full_name,
+      email,
+      phone,
+      dob,
+      gender,
+      course_id,
+      department_id,
+      admission_year,
+      year_of_study,
+    } = req.body;
+    const displayName = String(full_name || name || "").trim();
+
+    let course = null;
+    if (course_id) {
+      course = await Course.findOne({
+        where: { course_id, ...(department_id ? { department_id } : {}) },
+        transaction: t,
+      });
+    } else if (department_id) {
+      const courses = await Course.findAll({ where: { department_id }, transaction: t });
+      if (courses.length === 1) course = courses[0];
+    }
+    if (!course) {
+      const error = new Error("A valid course_id is required (or a department with exactly one course)");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const existingUser = await User.findOne({ where: { username }, transaction: t });
     if (existingUser) {
-      return res.status(400).json({ message: "User already exists" });
+      const error = new Error("User already exists");
+      error.statusCode = 409;
+      throw error;
     }
 
-    // Hash the password
+    const canonicalRole = String(role.role_name).toLowerCase();
+    let profile;
+    if (canonicalRole === "faculty") {
+      if (!displayName || !email || !phone) {
+        const error = new Error("Full name, email, phone, and course are required for faculty registration");
+        error.statusCode = 400;
+        throw error;
+      }
+    } else if (canonicalRole === "student") {
+      if (!displayName || !email || !dob || !gender || !admission_year || !year_of_study) {
+        const error = new Error("Full name, email, date of birth, gender, admission year, year of study, and course are required");
+        error.statusCode = 400;
+        throw error;
+      }
+      if (!["Male", "Female", "Other"].includes(gender) || !["FY", "SY", "TY", "LY"].includes(year_of_study)) {
+        const error = new Error("Invalid gender or year of study");
+        error.statusCode = 400;
+        throw error;
+      }
+      if (Number(admission_year) < 2000 || Number(admission_year) > 2040) {
+        const error = new Error("Admission year must be between 2000 and 2040");
+        error.statusCode = 400;
+        throw error;
+      }
+    } else {
+      const error = new Error("This role cannot be self-registered");
+      error.statusCode = 403;
+      throw error;
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10);
+    const newUser = await User.create(
+      { username, password: hashedPassword, role_id: role.role_id, status: "active" },
+      { transaction: t }
+    );
 
-    // Create the user
-    const newUser = await User.create({
-      username,
-      password: hashedPassword,
-      role_id: role.role_id,
-      status: "active",
-    });
+    if (canonicalRole === "faculty") {
+      profile = await Faculty.create(
+        {
+          faculty_id: username,
+          user_id: newUser.user_id,
+          course_id: course.course_id,
+          name: displayName,
+          email,
+          phone,
+        },
+        { transaction: t }
+      );
+    } else {
+      profile = await Student.create(
+        {
+          student_id: username,
+          user_id: newUser.user_id,
+          department_id: course.department_id,
+          course_id: course.course_id,
+          name: displayName,
+          dob,
+          gender,
+          email,
+          admission_year: Number(admission_year),
+          year_of_study,
+        },
+        { transaction: t }
+      );
+    }
 
-    // Generate token for immediate login
     const token = jwt.sign(
       {
         uid: newUser.user_id,
         role: role.role_name,
-        course_id: null,
-        name: null,
+        course_id: course.course_id,
+        name: displayName,
+        ...(canonicalRole === "faculty" ? { faculty_id: profile.faculty_id } : { student_id: profile.student_id }),
       },
       process.env.JWT_SECRET,
       { expiresIn: "2h" }
     );
-
-    // Store token in HttpOnly Cookie
     res.cookie("token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 2 * 60 * 60 * 1000, // 2 hours
+      maxAge: 2 * 60 * 60 * 1000,
     });
+    await t.commit();
 
     return res.json({
-      message: "Registration successful. User created and logged in.",
+      message: "Registration successful. Your profile is ready.",
       role: role.role_name,
       user_id: newUser.user_id,
       username: newUser.username,
-      course_id: null,
-      redirectTo: role.role_name === "Admin" ? "/admin/Dashboard" : role.role_name === "Faculty" ? "/faculty/dashboard" : "/student/dashboard",
+      course_id: course.course_id,
+      name: displayName,
+      redirectTo: canonicalRole === "faculty" ? "/faculty/dashboard" : "/student/dashboard",
     });
   } catch (error) {
+    await t.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    if (error.name === "SequelizeUniqueConstraintError") {
+      return res.status(409).json({ success: false, message: "Username or email already exists" });
+    }
+    if (error.name === "SequelizeValidationError") {
+      return res.status(400).json({ success: false, message: error.errors?.[0]?.message || error.message });
+    }
     console.error("Registration Error:", error);
-    res.status(500).json({ message: "Internal server error" });
+    return res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -314,36 +446,54 @@ export const getMe = async (req, res) => {
     let department_name = null;
     let faculty_id = null;
 
-    if (role === "Admin") {
+    let college_id = null;
+    let college_name = null;
+
+    if (isAdminUser(role)) {
       profile = await Admin.findOne({ where: { user_id: user.user_id }, attributes: ["course_id", "name"] });
-    } else if (role === "Registrar" || role === "central_registrar" || role === "college_registrar") {
+    } else if (isRegistrarUser(role)) {
       profile = await Registrar.findOne({
         where: { user_id: user.user_id },
         attributes: ["registrar_id", "scope_type", "college_id", "full_name", "email"],
         include: [{ model: College, attributes: ["college_name"], required: false }],
       });
-    } else if (role === "Faculty" || role === "faculty" || role === "DepartmentHead" || role === "department_head") {
+      college_id = profile?.college_id || null;
+      college_name = profile?.College?.college_name || null;
+    } else if (isFacultyUser(role)) {
       profile = await Faculty.findOne({ where: { user_id: user.user_id }, attributes: ["faculty_id", "course_id", "name", "email"] });
       faculty_id = profile?.faculty_id || null;
       const headDept = faculty_id
         ? await Department.findOne({
             where: { head_faculty_id: faculty_id },
             attributes: ["department_id", "department_name", "college_id"],
+            include: [{ model: College, attributes: ["college_name"], required: false }],
           })
         : null;
-      if (headDept || role === "DepartmentHead" || role === "department_head") {
+      const dept = headDept || await findDepartmentForCourse(profile?.course_id, {
+        attributes: ["department_id", "department_name", "college_id"],
+        include: [{ model: College, attributes: ["college_name"], required: false }],
+      });
+      if (headDept || isDepartmentHead(role)) {
         is_department_head = true;
-        head_department_id = headDept?.department_id || profile?.course_id || null;
-        department_name = headDept?.department_name || null;
-      } else if (profile?.course_id) {
-        const dept = await Department.findOne({
-          where: { department_id: profile.course_id },
-          attributes: ["department_name"],
-        });
+        head_department_id = dept?.department_id || null;
         department_name = dept?.department_name || null;
+        college_id = dept?.college_id || null;
+        college_name = dept?.College?.college_name || null;
+      } else if (dept) {
+        department_name = dept.department_name || null;
+        college_id = dept.college_id || null;
+        college_name = dept.College?.college_name || null;
       }
-    } else if (role === "Student") {
+    } else if (isStudentUser(role)) {
       profile = await Student.findOne({ where: { user_id: user.user_id }, attributes: ["student_id", "course_id", "department_id", "name", "email", "academic_status"] });
+      const dept = await findDepartmentForStudent(profile, {
+        attributes: ["department_id", "department_name", "college_id"],
+        include: [{ model: College, attributes: ["college_name"], required: false }],
+      });
+      if (dept) {
+        college_id = dept.college_id || null;
+        college_name = dept.College?.college_name || null;
+      }
     }
 
     return res.json({
@@ -352,9 +502,10 @@ export const getMe = async (req, res) => {
       role,
       course_id: profile?.course_id || req.user.course_id || null,
       scope_type: profile?.scope_type || req.user.scope_type || null,
-      college_id: profile?.college_id || req.user.college_id || null,
-      college_name: profile?.College?.college_name || null,
+      college_id: college_id || profile?.college_id || req.user.college_id || null,
+      college_name: college_name || profile?.College?.college_name || null,
       faculty_id,
+      student_id: profile?.student_id || req.user.student_id || null,
       is_department_head,
       head_department_id,
       department_name,

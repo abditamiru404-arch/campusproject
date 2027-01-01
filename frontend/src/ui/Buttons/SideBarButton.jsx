@@ -1,15 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useSidebar } from "../../context/SidebarContext";
 
-/**
- * Sidebar link.
- *
- * Fixes over the original:
- *  • uses `aria-current` (via NavLink) so screen readers announce the active page
- *  • keeps the query-string aware matching used by the tabbed registrar /
- *    department-head dashboards
- *  • the active state no longer relies on colour alone (left accent bar added)
- */
+/** Sidebar link with query-aware active state and accessible current-page semantics. */
 const SideBarButton = ({ to, icon: Icon, label }) => {
   const { closeSidebarOnMobile } = useSidebar();
   const location = useLocation();

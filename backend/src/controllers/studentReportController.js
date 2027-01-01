@@ -7,6 +7,7 @@ import { Subject } from "../model/Subject.js";
 import { User } from "../model/User.js";
 import { getSemesterType } from "../services/academicYear.js";
 import { Faculty } from "../model/Faculty.js";
+import { isAdminUser, isFacultyUser } from "../middleware/scopeMiddleware.js";
 
 // Get date wise attendance report for a student
 export const getStudentDateWiseReport = async (req, res) => {
@@ -15,7 +16,6 @@ export const getStudentDateWiseReport = async (req, res) => {
     const user_id = req.user.uid;
     const role = req.user.role;
     const course_id = req.user.course_id;
-    console.log(req.query);
     // Required fields check
     if (!student_id || !class_id || !subject_id || !month) {
       return res.status(400).json({
@@ -33,7 +33,7 @@ export const getStudentDateWiseReport = async (req, res) => {
     }
 
     // Role check
-    if (!["Faculty", "Admin"].includes(role)) {
+    if ((!isFacultyUser(req.user) && !isAdminUser(req.user))) {
       return res.status(403).json({
         message: "Access denied. Only Faculty/Admin allowed."
       });
@@ -41,7 +41,7 @@ export const getStudentDateWiseReport = async (req, res) => {
 
     // Faculty username if role faculty
     let faculty_id = null;
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const facultyUser = await User.findOne({
         where: { user_id },
         attributes: ["username"]
@@ -119,7 +119,7 @@ export const getStudentDateWiseReport = async (req, res) => {
       ...dateFillter
     };
 
-    if (role === "Faculty" && faculty_id) {
+    if (isFacultyUser(req.user) && faculty_id) {
       whereClause.faculty_id = faculty_id;
     }
 
@@ -213,7 +213,7 @@ export const getClassWiseReport = async (req, res) => {
       });
     }
 
-    if (!["Faculty", "Admin"].includes(role)) {
+    if ((!isFacultyUser(req.user) && !isAdminUser(req.user))) {
       return res.status(403).json({
         message: "Access denied. Only Faculty and Admin can access this report.",
       });
@@ -233,11 +233,11 @@ export const getClassWiseReport = async (req, res) => {
       return res.status(404).json({ message: "User not found." });
     }
 
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       faculty_id = userRecord.username;
     }
 
-    if (role === "Admin") {
+    if (isAdminUser(req.user)) {
       admin_id = userRecord.username;
     }
 
@@ -344,7 +344,7 @@ export const getClassWiseReport = async (req, res) => {
       ...dateFilter,
     };
 
-    if (role === "Faculty" && faculty_id) {
+    if (isFacultyUser(req.user) && faculty_id) {
       whereClause.faculty_id = faculty_id;
     }
 
@@ -523,9 +523,6 @@ export const getSubjectsAndStudentForDatewiseReport = async (req, res) => {
       attributes: ["student_id", "name"],
     });
 
-    console.log("Class ID:", class_id);
-    console.log("Semester Number:", semesterNumber);
-    console.log("Course ID:", course_id);
 
     return res.status(200).json({
       message: "Subjects and students fetched successfully.",
@@ -568,18 +565,31 @@ export const getOverallClassAttendancereport = async (req, res) => {
 
     /* ================= AUTH CHECK ================= */
 
-    if (role === "Student") {
+    const isAdmin = isAdminUser(req.user);
+    const isFaculty = isFacultyUser(req.user);
+    if (!isAdmin && !isFaculty) {
       return res.status(403).json({
-        message: "Access denied. Students cannot access class-wide reports."
+        message: "Access denied. Only Faculty/Admin can access class-wide reports.",
       });
     }
 
-    if (role === "Faculty") {
-      if (!classRecord.Faculty || classRecord.Faculty.user_id !== uid) {
-        return res.status(403).json({
-          message: "Access denied. Only mentor can access this report."
-        });
-      }
+    const actorCourseId = req.user.course_id;
+    const classCourseId = classRecord.course_id;
+    const courseMismatch = actorCourseId && classCourseId
+      && String(actorCourseId) !== String(classCourseId);
+    if (courseMismatch || (isFaculty && (!actorCourseId || !classCourseId))) {
+      return res.status(403).json({
+        message: "Access denied: this class is outside your course scope.",
+      });
+    }
+
+    if (isFaculty && (
+      !classRecord.Faculty
+      || String(classRecord.Faculty.user_id) !== String(uid)
+    )) {
+      return res.status(403).json({
+        message: "Access denied. Only the assigned mentor can access this report.",
+      });
     }
 
     /* ================= STUDENTS ================= */

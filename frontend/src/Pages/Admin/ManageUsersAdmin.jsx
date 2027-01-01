@@ -23,6 +23,7 @@ const ManageUsersAdmin = () => {
     scope_type: "COLLEGE",
     college_id: "",
     department_id: "",
+    course_id: "",
   });
 
   const { showToast } = useToast();
@@ -86,6 +87,7 @@ const ManageUsersAdmin = () => {
         scope_type: "COLLEGE",
         college_id: "",
         department_id: "",
+        course_id: "",
       });
       loadUsers();
     } catch (err) {
@@ -115,7 +117,7 @@ const ManageUsersAdmin = () => {
   const [updateModal, setUpdateModal] = useState({
     isOpen: false,
     userId: null,
-    data: { role_name: "", email: "", college_id: "" }
+    data: { role_name: "", email: "", college_id: "", scope_type: "CENTRAL" }
   });
 
   const openUpdateModal = (user) => {
@@ -125,7 +127,8 @@ const ManageUsersAdmin = () => {
       data: {
         role_name: user.Role?.role_name || user.role_id || "",
         email: user.email || "",
-        college_id: user.college_id || ""
+        college_id: user.college_id || "",
+        scope_type: user.scope_type || (user.college_id ? "COLLEGE" : "CENTRAL")
       }
     });
   };
@@ -134,7 +137,7 @@ const ManageUsersAdmin = () => {
     setUpdateModal({
       isOpen: false,
       userId: null,
-      data: { role_name: "", email: "", college_id: "" }
+      data: { role_name: "", email: "", college_id: "", scope_type: "CENTRAL" }
     });
   };
 
@@ -142,12 +145,22 @@ const ManageUsersAdmin = () => {
     const { isOpen, userId, data } = updateModal;
     if (!isOpen || !userId) return;
 
+    const isRegistrar = ["Registrar", "central_registrar", "college_registrar"].includes(data.role_name);
+    if (isRegistrar && data.scope_type === "COLLEGE" && !data.college_id) {
+      showToast("Select a college or choose Central scope", "error");
+      return;
+    }
+
     setSubmitting(true);
     try {
       await api.patch(`/api/admin/users/${userId}`, {
-        role_name: data.role_name || "",
-        email: data.email || "",
-        college_id: data.college_id || null,
+        ...(data.email ? { email: data.email } : {}),
+        ...(isRegistrar
+          ? {
+              scope_type: data.scope_type,
+              college_id: data.scope_type === "CENTRAL" ? null : data.college_id,
+            }
+          : {}),
       });
       showToast("User updated successfully");
       closeUpdateModal();
@@ -295,6 +308,21 @@ const ManageUsersAdmin = () => {
               </select>
             </div>
           )}
+
+          {(form.role_name === "Faculty" || form.role_name === "Admin") && (
+            <div>
+              <label htmlFor="u-course" className="block text-xs font-medium text-[var(--text-muted)] mb-1">Course ID</label>
+              <input
+                id="u-course"
+                required
+                value={form.course_id}
+                onChange={(e) => setForm({ ...form, course_id: e.target.value })}
+                placeholder="e.g. ECEG"
+                className="w-full px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] text-sm text-[var(--text-primary)]"
+              />
+              <p className="mt-1 text-xs text-[var(--text-muted)]">Must belong to the selected department when one is selected.</p>
+            </div>
+          )}
         </div>
         <div className="mt-4 flex justify-end">
           <button
@@ -407,46 +435,65 @@ const ManageUsersAdmin = () => {
 
               <div>
                 <label htmlFor="edit-role" className="ui-label">Role</label>
-                <select
+                <input
                   id="edit-role"
-                  className="ui-select"
+                  className="ui-input"
                   value={updateModal.data.role_name}
-                  onChange={(event) =>
-                    setUpdateModal((previous) => ({
-                      ...previous,
-                      data: { ...previous.data, role_name: event.target.value },
-                    }))
-                  }
-                >
-                  <option value="">Keep current role</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Registrar">Registrar</option>
-                  <option value="Faculty">Faculty</option>
-                </select>
-                <p className="ui-help">You cannot change your own role.</p>
+                  readOnly
+                  aria-readonly="true"
+                />
+                <p className="ui-help">Roles are fixed after provisioning so the user keeps a valid role profile.</p>
               </div>
 
-              <div>
-                <label htmlFor="edit-college" className="ui-label">College scope</label>
-                <select
-                  id="edit-college"
-                  className="ui-select"
-                  value={updateModal.data.college_id || ""}
-                  onChange={(event) =>
-                    setUpdateModal((previous) => ({
-                      ...previous,
-                      data: { ...previous.data, college_id: event.target.value },
-                    }))
-                  }
-                >
-                  <option value="">Unchanged</option>
-                  {colleges.map((college) => (
-                    <option key={college.college_id} value={college.college_id}>
-                      {college.college_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {["Registrar", "central_registrar", "college_registrar"].includes(updateModal.data.role_name) && (
+                <>
+                  <div>
+                    <label htmlFor="edit-scope" className="ui-label">Registrar scope</label>
+                    <select
+                      id="edit-scope"
+                      className="ui-select"
+                      value={updateModal.data.scope_type || "CENTRAL"}
+                      onChange={(event) =>
+                        setUpdateModal((previous) => ({
+                          ...previous,
+                          data: {
+                            ...previous.data,
+                            scope_type: event.target.value,
+                            college_id: event.target.value === "CENTRAL" ? "" : previous.data.college_id,
+                          },
+                        }))
+                      }
+                    >
+                      <option value="COLLEGE">College Registrar</option>
+                      <option value="CENTRAL">Central Registrar (university-wide)</option>
+                    </select>
+                  </div>
+                  {updateModal.data.scope_type === "COLLEGE" && (
+                    <div>
+                      <label htmlFor="edit-college" className="ui-label">College</label>
+                      <select
+                        id="edit-college"
+                        className="ui-select"
+                        value={updateModal.data.college_id || ""}
+                        onChange={(event) =>
+                          setUpdateModal((previous) => ({
+                            ...previous,
+                            data: { ...previous.data, college_id: event.target.value },
+                          }))
+                        }
+                      >
+                        <option value="">-- Select College --</option>
+                        {colleges.map((college) => (
+                          <option key={college.college_id} value={college.college_id}>
+                            {college.college_name}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="ui-help">Choose Central scope to remove a college restriction.</p>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             <div className="mt-5 flex justify-end gap-2">

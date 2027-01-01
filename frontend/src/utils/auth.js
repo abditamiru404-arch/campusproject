@@ -1,42 +1,88 @@
-// src/utils/auth.js
-//
-// Session helpers.
-//
-// Audit notes:
-//  • The app previously wrote `localStorage.user` but one router branch read
-//    `localStorage.userData`, and logout helpers cleared different key sets —
-//    so a "central registrar" could never be detected and stale state survived
-//    logout. Both keys are now handled in one place.
-//  • `JSON.parse` is guarded; a corrupted entry no longer throws during render.
-//
-// The JWT itself is delivered as an HTTP-only cookie by the backend and is the
-// only authentication mechanism used by API requests (axios sends it via
-// `withCredentials: true`). The token is deliberately NOT stored in
-// localStorage: a copy there would be readable by any script (XSS) and would
-// defeat the HttpOnly protection the cookie provides. Only non-sensitive profile
-// fields are kept in localStorage for UI convenience.
+// Only non-sensitive profile fields are kept in localStorage for UI convenience.
+// The JWT is delivered as an HttpOnly cookie and is never persisted here. Legacy
+// keys are removed as well so an older version cannot leave a readable token behind.
 
 const USER_KEY = "user";
 const LEGACY_USER_KEY = "userData";
+const STORAGE_KEYS = [USER_KEY, LEGACY_USER_KEY, "token", "accessToken", "refreshToken"];
+const SENSITIVE_KEYS = new Set([
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "resettoken",
+  "password",
+  "passwordhash",
+  "otphash",
+  "authorization",
+]);
+
+const normalizeKey = (key) => String(key).toLowerCase().replace(/[-_]/g, "");
+
+const scrubValue = (value) => {
+  if (Array.isArray(value)) return value.map(scrubValue);
+  if (!value || typeof value !== "object") return value;
+
+  const safe = {};
+  for (const [key, nestedValue] of Object.entries(value)) {
+    if (!SENSITIVE_KEYS.has(normalizeKey(key))) safe[key] = scrubValue(nestedValue);
+  }
+  return safe;
+};
+
+const withoutCredentials = (userData) => {
+  if (!userData || typeof userData !== "object" || Array.isArray(userData)) return null;
+  return scrubValue(userData);
+};
+
+const clearStoredSession = () => {
+  try {
+    for (const key of STORAGE_KEYS) localStorage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in private mode; the cookie session still works.
+  }
+};
 
 export const saveUser = (userData) => {
-  if (!userData) return;
+  const safeUser = withoutCredentials(userData);
+  if (!safeUser) return;
   try {
-    localStorage.setItem(USER_KEY, JSON.stringify(userData));
-    // Intentionally do NOT persist `userData.token` to localStorage. The
-    // session cookie is the authenticator; a localStorage token would be
-    // XSS-stealable.
+    localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
+    localStorage.removeItem(LEGACY_USER_KEY);
+    // Remove tokens written by an older version, not just avoid writing new ones.
+    for (const key of STORAGE_KEYS.slice(2)) localStorage.removeItem(key);
   } catch {
-    // Storage can be unavailable (private mode / quota). Auth still works via
-    // the HTTP-only cookie, so a failure here must never break login.
+    // A storage failure must not break cookie-based authentication.
   }
 };
 
 export const getUser = () => {
   try {
-    const raw = localStorage.getItem(USER_KEY) || localStorage.getItem(LEGACY_USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const current = localStorage.getItem(USER_KEY);
+    const legacy = localStorage.getItem(LEGACY_USER_KEY);
+    const raw = current || legacy;
+    if (!raw) {
+      // Clean up a standalone legacy token even when no profile is present.
+      for (const key of STORAGE_KEYS.slice(2)) localStorage.removeItem(key);
+      return null;
+    }
+
+    const parsed = JSON.parse(raw);
+    const safeUser = withoutCredentials(parsed);
+    if (!safeUser) return null;
+
+    // Migrate legacy state and scrub credentials left by older versions. This
+    // also removes credentials nested in a previously cached profile object.
+    if (
+      !current ||
+      legacy ||
+      JSON.stringify(safeUser) !== JSON.stringify(parsed)
+    ) {
+      saveUser(safeUser);
+    }
+    return safeUser;
   } catch {
+    // Corrupt JSON must not leave a legacy token available for another caller.
+    clearStoredSession();
     return null;
   }
 };
@@ -46,20 +92,11 @@ export const getUserRole = () => getUser()?.role || null;
 export const getUserName = () => getUser()?.name || null;
 
 export const getToken = () => {
-  // The session token is never stored in localStorage (see saveUser above); the
-  // HttpOnly cookie is the sole authenticator. Kept returning null for any
-  // caller that still references it, so nothing breaks during migration.
+  // Kept for callers from the old bearer-token implementation. Authentication
+  // now relies exclusively on the HttpOnly cookie.
   return null;
 };
 
 export const logout = () => {
-  try {
-    localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(LEGACY_USER_KEY);
-    // Clear any token a prior version may have written, for forward-compatible
-    // logout of stale sessions.
-    localStorage.removeItem("token");
-  } catch {
-    // ignore
-  }
+  clearStoredSession();
 };

@@ -6,7 +6,6 @@ import { ThemeProvider } from "./context/ThemeContext";
 import { SidebarProvider } from "./context/SidebarContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
-import "./App.css";
 import "./index.css";
 import { ConfirmProvider } from "./context/ConfirmContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -726,11 +725,7 @@ const router = createBrowserRouter([
     ],
   },
   {
-    // Finance Officer panel. The backend authorises this role to manage
-    // cost-sharing agreements and clearance; the SIS previously had no route,
-    // sidebar or redirect for it, so such an account landed on /unauthorized.
-    // Note: `backend/src/controllers/authControllers.js` still maps unknown
-    // roles to /student/dashboard on login — see the module report.
+    // Finance Officer cost-sharing and clearance panel.
     path: "finance/dashboard",
     element: (
       <ProtectedRoute allowedRole={["FinanceOfficer", "Finance", "finance_officer"]}>

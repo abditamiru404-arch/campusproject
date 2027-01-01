@@ -9,6 +9,7 @@ import { Student } from "../model/Student.js";
 import { Subject } from "../model/Subject.js";
 import { SubjectResult } from "../model/SubjectResult.js";
 import { SemesterResult } from "../model/SemesterResult.js";
+import { evaluateRetakeGpaPolicy, toGpaAttempt } from "../policies/lifecyclePolicy.js";
 
 // ==========================================
 // 1. CREATE BACKLOG EXAM (with both internal & external components)
@@ -257,7 +258,7 @@ export const generateBacklogResult = async (req, res) => {
 
         // Calculate updated grade and grade points for the cleared backlog
         const maxInternal = internalMark ? Number(internalMark.SubjectComponent.max_marks || 40) : 40;
-        const maxExternal = Number(externalMark.SubjectComponent.max_marks || 60);
+        const maxExternal = Number(externalMark?.SubjectComponent?.max_marks || 60);
         const totalMax = maxInternal + maxExternal;
         const percentage = totalMax > 0 ? parseFloat(((totalObtained / totalMax) * 100).toFixed(2)) : 0;
         
@@ -271,9 +272,13 @@ export const generateBacklogResult = async (req, res) => {
         else if (percentage >= 40) { grade = "D"; gp = 5; }
         else { grade = "F"; gp = 0; }
 
-        // Update the subject result with pass status, updated marks and grade
-        await SubjectResult.update(
+        // Store the backlog attempt separately so the original failed attempt
+        // remains available to the latest-attempt GPA policy.
+        await SubjectResult.upsert(
           {
+            student_id,
+            subject_id,
+            exam_id,
             is_pass: true,
             is_backlog: false,
             total_marks: totalObtained,
@@ -281,46 +286,43 @@ export const generateBacklogResult = async (req, res) => {
             grade,
             grade_point: gp
           },
-          { where: { student_id, subject_id }, transaction: t }
+          { transaction: t }
         );
 
-        // Check if student still has any active backlogs for this semester
+        // Recalculate only after the last active backlog is cleared. Failed
+        // subjects still count as attempted credits and can keep the term FAIL.
         const remainingBacklogs = await Backlog.count({
           where: { student_id, status: "ACTIVE" },
           transaction: t
         });
 
         if (remainingBacklogs === 0 && exam.semester) {
-          // Recalculate SGPA for the cleared semester
           const allSubResults = await SubjectResult.findAll({
             where: { student_id },
-            include: [{ model: Subject, where: { semester: exam.semester }, attributes: ["credit"] }],
+            include: [
+              { model: Subject, attributes: ["credit", "semester"] },
+              { model: Exam, attributes: ["exam_id", "semester"] },
+            ],
             transaction: t
           });
 
-          let semCredits = 0;
-          let semWeightedGP = 0;
-          let earnedCredits = 0;
+          if (allSubResults.length > 0) {
+            const semesterAttempts = allSubResults
+              .filter((result) => Number(result.Exam?.semester ?? result.Subject?.semester) === Number(exam.semester))
+              .map((result) => toGpaAttempt(result));
+            const semesterSummary = evaluateRetakeGpaPolicy(semesterAttempts);
+            const cumulativeSummary = evaluateRetakeGpaPolicy(allSubResults.map((result) => toGpaAttempt(result)));
+            const passedAllCredits = semesterSummary.attemptedCredits > 0 &&
+              semesterSummary.earnedCredits >= semesterSummary.attemptedCredits;
 
-          if (allSubResults && allSubResults.length > 0) {
-            allSubResults.forEach(sr => {
-              const cred = sr.Subject?.credit || 1;
-              semCredits += cred;
-              semWeightedGP += cred * Number(sr.grade_point || 0);
-              if (sr.is_pass) earnedCredits += cred;
-            });
-            const sgpa = semCredits > 0 ? parseFloat((semWeightedGP / semCredits).toFixed(2)) : 0;
             await SemesterResult.update(
               {
-                result_status: "PASS",
-                earned_credits: earnedCredits,
-                sgpa
+                total_credits: semesterSummary.attemptedCredits,
+                earned_credits: semesterSummary.earnedCredits,
+                sgpa: semesterSummary.cumulativeGpa,
+                cgpa: cumulativeSummary.cumulativeGpa,
+                result_status: passedAllCredits ? "PASS" : "FAIL"
               },
-              { where: { student_id, semester: exam.semester }, transaction: t }
-            );
-          } else {
-            await SemesterResult.update(
-              { result_status: "PASS" },
               { where: { student_id, semester: exam.semester }, transaction: t }
             );
           }

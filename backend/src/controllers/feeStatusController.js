@@ -147,7 +147,7 @@ export const updateFeeStructure = async (req, res) => {
     });
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
 
     if (error.name === "SequelizeUniqueConstraintError") {
       return res.status(400).json({
@@ -208,7 +208,6 @@ export const payFee = async (req, res) => {
       payment_date,
       remarks,
     } = req.body;
-    console.log(req.body);
 
     const received_by = req.user.uid;
 
@@ -293,7 +292,7 @@ export const payFee = async (req, res) => {
 
   } catch (error) {
     await t.rollback();
-    console.log(error);
+    console.error(error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -382,7 +381,7 @@ export const adminCheckFeeStatus = async (req, res) => {
     });
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
     res.status(500).json({ error: error.message });
   }
 };

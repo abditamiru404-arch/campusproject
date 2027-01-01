@@ -20,7 +20,6 @@ const ForgotPassword = () => {
   const [otpSent, setOtpSent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [token, setToken] = useState(null);
 
   const newPassword = watch("newPassword");
 
@@ -29,11 +28,11 @@ const ForgotPassword = () => {
   const handleSendOtp = async (data) => {
     try {
       // API call later
-      const res = await api.post("/reset-password/send-otp", {
+      await api.post("/reset-password/send-otp", {
         username: data.username,
       });
 
-      setToken(res.data.token);
+      // The backend stores the reset capability in an HttpOnly cookie.
       setOtpSent(true);
 
       showToast("OTP sent to your registered email", "success")
@@ -49,7 +48,6 @@ const ForgotPassword = () => {
     try {
       // API call later
       await api.post("/reset-password/verify-otp", {
-        token: token,
         otp: data.otp,
         newPassword: data.newPassword,
       });

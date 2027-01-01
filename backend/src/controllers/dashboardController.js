@@ -3,6 +3,7 @@ import { Admin } from "../model/Admin.js";
 import { Faculty } from "../model/Faculty.js";
 import { Student } from "../model/Student.js";
 import { Registrar } from "../model/Registrar.js";
+import { isAdminUser, isFacultyUser, isRegistrarUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 
 export const getDashboardData = async (req, res) => {
   try {
@@ -10,25 +11,25 @@ export const getDashboardData = async (req, res) => {
 
     let dashboardData = null;
 
-    if (role === "Admin") {
+    if (isAdminUser(req.user)) {
       dashboardData = await Admin.findOne({
         where: { user_id: uid },
         attributes: { exclude: ["password"] }
       });
     }
-    else if (role === "Faculty") {
+    else if (isFacultyUser(req.user)) {
       dashboardData = await Faculty.findOne({
         where: { user_id: uid },
         attributes: { exclude: ["password"] }
       });
     }
-    else if (role === "Student") {
+    else if (isStudentUser(req.user)) {
       dashboardData = await Student.findOne({
         where: { user_id: uid },
         attributes: { exclude: ["password"] }
       });
     }
-    else if (role === "Registrar") {
+    else if (isRegistrarUser(req.user)) {
       const reg = await Registrar.findOne({
         where: { user_id: uid }
       });

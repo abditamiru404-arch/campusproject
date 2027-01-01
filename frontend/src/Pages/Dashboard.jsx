@@ -9,22 +9,7 @@ import { getUser, getUserRole, logout as clearSession } from "../utils/auth";
 import { normalizeRole, ROLES } from "../utils/roles";
 import { getApiErrorMessage } from "../utils/apiError";
 
-/**
- * Panel shell shared by the Admin, Faculty, Student, Registrar and
- * Department-Head areas.
- *
- * Audit fixes:
- *  • role is derived from the authenticated session first and refined by
- *    `/api/dashboard` afterwards. Previously the sidebar role came *only* from
- *    that endpoint, which returns 400 for registrar / department-head accounts —
- *    those users got a completely empty sidebar.
- *  • the profile payload failure no longer blanks the panel; it degrades to the
- *    stored session values and surfaces a non-blocking notice.
- *  • skip-link + landmark ids for keyboard users.
- *  • logout uses the shared ConfirmDialog instead of a bespoke copy.
- *  • removed the unused `react-hook-form` import and console logging of the
- *    dashboard payload (which printed student/faculty records to the console).
- */
+/** Shared role-aware panel shell with session, profile, and logout handling. */
 const Dashboard = () => {
   const navigate = useNavigate();
   const storedUser = getUser();

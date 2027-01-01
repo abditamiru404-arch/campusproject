@@ -9,25 +9,7 @@ import { getDashboardPath } from "../utils/roles.js";
 import { getApiErrorMessage } from "../utils/apiError.js";
 import { BRANDING } from "../config/branding.js";
 
-/**
- * Sign-in page.
- *
- * Preserved: react-hook-form usage, the existing `/api/auth/login` contract,
- * the back button and the forgot-password link.
- *
- * Fixed:
- *  • role → landing page now goes through `getDashboardPath`, so registrars and
- *    department heads no longer navigate to `undefined`.
- *  • a redirect started by ProtectedRoute (`location.state.from`) is honoured.
- *  • double submits are blocked while the request is in flight.
- *  • the whole login response is persisted (scope_type, college_id, …), which
- *    the sidebar and profile links depend on.
- *  • differentiate-but-don't-leak messaging: a 404/401 both read as a normal
- *    credential failure, because the backend's "User not found" vs "Invalid
- *    credentials" split enables username enumeration.
- *  • responsive two-column layout with an institutional identity panel that
- *    collapses away below `lg`.
- */
+/** Sign-in with safe redirects, credential-error messaging, and role routing. */
 /**
  * Where to go after signing in. Accepts the router state set by ProtectedRoute
  * and the `?from=` parameter the API client adds on an expired session, but only
@@ -54,11 +36,6 @@ function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({ mode: "onSubmit" });
 
-  /**
-   * Pressing Enter on an empty or half-filled form used to look like a dead
-   * button when the browser autofilled a field without telling React. The
-   * summary below is shown for any invalid submit, not just field-level rules.
-   */
   const onInvalid = (invalid) => {
     const first = Object.values(invalid || {}).find((entry) => entry?.message);
     setError("general", {
@@ -69,13 +46,7 @@ function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
 
-  /**
-   * A cached role in localStorage is not proof of a session. Navigating on it
-   * blindly caused a bounce loop: dashboard guard → /api/auth/me 401 → back to
-   * the login page → cached role still present → dashboard again. The session is
-   * therefore confirmed against the API first, and a stale one is cleared here
-   * (silently, on the login page, where the user already is).
-   */
+  // Verify cached UI state against the server before using it for navigation.
   useEffect(() => {
     const cachedRole = getUserRole();
     if (!cachedRole) return undefined;
@@ -120,17 +91,19 @@ function LoginPage() {
         password: data.password,
       });
 
-      saveUser(res.data);
-
-      // Verify the session the server just issued before leaving the page. If the
-      // browser refused the cookie (an embedded/iframe context, a different host
-      // or a blocking extension) every following request would 401 and the user
-      // would be bounced back here with no explanation. The API also returns the
-      // token in the body, which the client sends as a Bearer header, so this
-      // check passes even when cookies are blocked.
+      // Verify the HttpOnly cookie session before caching any profile fields.
+      // If the browser refused the cookie, do not leave a cached role that could
+      // be mistaken for an authenticated session.
+      let verifiedUser;
       try {
-        await api.get("/api/auth/me");
+        const me = await api.get("/api/auth/me");
+        verifiedUser = { ...res.data, ...me.data };
+        saveUser(verifiedUser);
       } catch (verifyError) {
+        // Best-effort server logout also clears a valid cookie after a transient
+        // /me failure; local cleanup is still required when that request fails.
+        await api.post("/api/auth/logout").catch(() => {});
+        logout();
         setError("general", {
           type: "manual",
           message:
@@ -140,7 +113,7 @@ function LoginPage() {
         return;
       }
 
-      const redirectTarget = resolveRedirectTarget(location, searchParams, res.data?.role);
+      const redirectTarget = resolveRedirectTarget(location, searchParams, verifiedUser?.role);
       if (redirectTarget === "/LoginPage") {
         // The account signed in but has no dashboard mapped. Saying so is
         // better than redirecting back here, which would loop.

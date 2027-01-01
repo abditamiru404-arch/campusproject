@@ -1,4 +1,5 @@
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import {
   sequelize,
   Registrar,
@@ -15,9 +16,95 @@ import {
   SemesterResult,
   SubjectPrerequisite,
   AuditLog,
+  Course,
 } from "../model/index.js";
 import { Op } from "sequelize";
 import { resolveCollegeScope } from "../middleware/scopeMiddleware.js";
+
+const scopeError = (message, statusCode = 403) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+/** Return the department ids that a restricted registrar is allowed to see. */
+const getDepartmentIdsForCollege = async (collegeId, transaction = null) => {
+  const departments = await Department.findAll({
+    where: { college_id: collegeId },
+    attributes: ["department_id"],
+    ...(transaction ? { transaction } : {}),
+  });
+  return departments.map((department) => department.department_id);
+};
+
+/** Verify a department without relying on one particular role spelling. */
+const assertDepartmentInScope = async (user, departmentId, transaction = null) => {
+  const department = await Department.findOne({
+    where: { department_id: departmentId },
+    ...(transaction ? { transaction } : {}),
+  });
+  if (!department) throw scopeError("Department not found", 404);
+
+  const collegeId = resolveCollegeScope(user);
+  if (collegeId && department.college_id !== collegeId) {
+    throw scopeError(`Access denied: department ${departmentId} is outside college ${collegeId}`);
+  }
+  return department;
+};
+
+/** A restricted registrar must be able to prove the student's college. */
+const assertStudentInScope = async (user, student, transaction = null) => {
+  const collegeId = resolveCollegeScope(user);
+  if (!collegeId) return student;
+  if (!student?.department_id) {
+    throw scopeError("Access denied: student has no department in your college scope");
+  }
+  await assertDepartmentInScope(user, student.department_id, transaction);
+  return student;
+};
+
+/** A registrar may not enroll students into (or mutate) another college's section. */
+const assertSectionInScope = async (user, section, transaction = null) => {
+  const collegeId = resolveCollegeScope(user);
+  if (!collegeId) return section;
+
+  const subject = section?.Subject || (section?.subject_id
+    ? await Subject.findOne({ where: { subject_id: section.subject_id }, attributes: ["course_id"], ...(transaction ? { transaction } : {}) })
+    : null);
+  const course = subject?.course_id
+    ? await Course.findOne({ where: { course_id: subject.course_id }, attributes: ["department_id"], ...(transaction ? { transaction } : {}) })
+    : null;
+  const department = course?.department_id
+    ? await Department.findOne({ where: { department_id: course.department_id }, attributes: ["college_id"], ...(transaction ? { transaction } : {}) })
+    : null;
+  if (!department || department.college_id !== collegeId) {
+    throw scopeError("Access denied: section is outside your college scope");
+  }
+  return section;
+};
+
+/** Resolve a course without guessing a university-wide default such as ECEG. */
+const resolveCourseForDepartment = async (departmentId, requestedCourseId, transaction = null) => {
+  const options = { ...(transaction ? { transaction } : {}) };
+  if (requestedCourseId) {
+    const course = await Course.findOne({
+      where: { course_id: requestedCourseId, department_id: departmentId },
+      attributes: ["course_id", "department_id"],
+      ...options,
+    });
+    if (!course) throw scopeError("Course does not belong to the selected department", 400);
+    return course;
+  }
+
+  const courses = await Course.findAll({
+    where: { department_id: departmentId },
+    attributes: ["course_id", "department_id"],
+    ...options,
+  });
+  if (courses.length === 1) return courses[0];
+  if (courses.length === 0) throw scopeError("No course is configured for this department", 400);
+  throw scopeError("course_id is required when a department has multiple courses", 400);
+};
 
 export const getRegistrars = async (req, res) => {
   try {
@@ -113,9 +200,28 @@ export const getRegistrarOverview = async (req, res) => {
 
     const studentIds = students.map((s) => s.student_id);
 
+    let sectionCourseIds = null;
+    if (scopeCollegeId) {
+      const courses = await Course.findAll({
+        where: { department_id: deptIds.length ? deptIds : ["__NONE__"] },
+        attributes: ["course_id"],
+      });
+      sectionCourseIds = courses.map((course) => course.course_id);
+    }
+    const sectionSubjectInclude = {
+      model: Subject,
+      attributes: ["subject_id", "subject_name", "credit"],
+      ...(scopeCollegeId
+        ? {
+            where: { course_id: sectionCourseIds.length ? sectionCourseIds : ["__NONE__"] },
+            required: true,
+          }
+        : {}),
+    };
+
     const sections = await CourseSection.findAll({
       include: [
-        { model: Subject, attributes: ["subject_id", "subject_name", "credit"] },
+        sectionSubjectInclude,
         { model: Semester, attributes: ["semester_id", "academic_year", "term", "is_active"] },
       ],
       order: [["section_id", "ASC"]],
@@ -135,7 +241,7 @@ export const getRegistrarOverview = async (req, res) => {
         {
           model: CourseSection,
           include: [
-            { model: Subject, attributes: ["subject_id", "subject_name", "credit"] },
+            sectionSubjectInclude,
             { model: Semester, attributes: ["academic_year", "term"] },
           ],
         },
@@ -183,22 +289,14 @@ export const updateStudentAcademicStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: "Student not found" });
     }
 
-    // Enforce college scope for College Registrars
-    if (req.user.role === "Registrar" && req.user.scope_type === "COLLEGE") {
-      const dept = student.department_id
-        ? await Department.findOne({ where: { department_id: student.department_id } })
-        : null;
-      if (!dept || dept.college_id !== req.user.college_id) {
-        return res.status(403).json({
-          success: false,
-          message: `Access denied: student ${student_id} is outside college ${req.user.college_id}`,
-        });
-      }
-    }
+    await assertStudentInScope(req.user, student);
 
     await student.update({ academic_status });
     return res.json({ success: true, message: "Academic standing updated", data: student });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     console.error("UpdateStudentAcademicStatus Error:", error);
     return res.status(500).json({ success: false, message: "Internal server error" });
   }
@@ -214,8 +312,10 @@ export const getRegistrarAcademicRecords = async (req, res) => {
     const departments = await Department.findAll({ where: deptWhere, attributes: ["department_id"] });
     const deptIds = departments.map((d) => d.department_id);
 
-    const studentWhere = deptIds.length > 0 && (scopeCollegeId || req.query.department_id)
-      ? { department_id: deptIds }
+    // An empty department result must never turn into an unscoped query for a
+    // restricted registrar (that would expose every student in the database).
+    const studentWhere = scopeCollegeId || req.query.department_id
+      ? { department_id: deptIds.length ? deptIds : ["__NONE__"] }
       : {};
 
     const students = await Student.findAll({
@@ -291,20 +391,22 @@ export const updateRegistrarEnrollmentStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: "Enrollment not found" });
     }
 
-    if (req.user.role === "Registrar" && req.user.scope_type === "COLLEGE") {
-      const dept = enrollment.Student?.department_id
-        ? await Department.findOne({ where: { department_id: enrollment.Student.department_id }, transaction: t })
-        : null;
-      if (!dept || dept.college_id !== req.user.college_id) {
-        await t.rollback();
-        return res.status(403).json({ success: false, message: "Access denied: enrollment outside your college scope" });
-      }
+    try {
+      await assertStudentInScope(req.user, enrollment.Student, t);
+    } catch (error) {
+      await t.rollback();
+      return res.status(error.statusCode || 403).json({ success: false, message: error.message });
     }
 
     const section = await CourseSection.findByPk(enrollment.section_id, {
       lock: t.LOCK.UPDATE,
       transaction: t,
     });
+    if (!section) {
+      await t.rollback();
+      return res.status(404).json({ success: false, message: "Section not found" });
+    }
+    await assertSectionInScope(req.user, section, t);
 
     const prevStatus = enrollment.status;
     if (prevStatus !== status && section) {
@@ -324,28 +426,12 @@ export const updateRegistrarEnrollmentStatus = async (req, res) => {
     return res.json({ success: true, message: `Enrollment updated to ${status}`, data: enrollment });
   } catch (error) {
     await t.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     console.error("UpdateRegistrarEnrollmentStatus Error:", error);
     return res.status(500).json({ success: false, message: "Internal server error" });
   }
-};
-
-// Helper: verify a department belongs to the College Registrar's college_id
-const assertDepartmentInScope = async (user, department_id, transaction = null) => {
-  const dept = await Department.findOne({
-    where: { department_id },
-    ...(transaction ? { transaction } : {}),
-  });
-  if (!dept) {
-    const err = new Error("Department not found");
-    err.statusCode = 404;
-    throw err;
-  }
-  if (user.role === "Registrar" && user.scope_type === "COLLEGE" && dept.college_id !== user.college_id) {
-    const err = new Error(`Access denied: department ${department_id} is outside college ${user.college_id}`);
-    err.statusCode = 403;
-    throw err;
-  }
-  return dept;
 };
 
 // ==========================================
@@ -402,16 +488,40 @@ export const createRegistrarStudent = async (req, res) => {
     } = req.body;
 
     await assertDepartmentInScope(req.user, department_id, t);
+    const course = await resolveCourseForDepartment(department_id, course_id, t);
+    const studentRole = await Role.findOne({ where: { role_name: "Student" }, transaction: t });
+    if (!studentRole) {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: "Student role not found" });
+    }
+
+    const generatedPassword = !req.body.password;
+    const temporaryPassword = generatedPassword ? crypto.randomBytes(12).toString("base64url") : req.body.password;
+    if (temporaryPassword.length < 6) {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+    }
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
+    const newUser = await User.create(
+      {
+        username: student_id,
+        password: hashedPassword,
+        role_id: studentRole.role_id,
+        status: "active",
+      },
+      { transaction: t }
+    );
 
     const student = await Student.create(
       {
         student_id,
+        user_id: newUser.user_id,
         name,
         email,
         dob,
         gender,
         department_id,
-        course_id: course_id || "ECEG",
+        course_id: course.course_id,
         admission_year,
         year_of_study,
         academic_status,
@@ -420,7 +530,14 @@ export const createRegistrarStudent = async (req, res) => {
     );
 
     await t.commit();
-    return res.status(201).json({ success: true, message: "Student admitted successfully", data: student });
+    return res.status(201).json({
+      success: true,
+      message: "Student admitted successfully",
+      data: student,
+      ...(generatedPassword
+        ? { login_info: { username: student_id, temporary_password: temporaryPassword } }
+        : {}),
+    });
   } catch (error) {
     await t.rollback();
     if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
@@ -438,15 +555,18 @@ export const updateRegistrarStudent = async (req, res) => {
     const student = await Student.findOne({ where: { student_id: id } });
     if (!student) return res.status(404).json({ success: false, message: "Student not found" });
 
-    if (student.department_id) {
-      await assertDepartmentInScope(req.user, student.department_id);
-    }
+    await assertStudentInScope(req.user, student);
+    const updates = {};
     if (req.body.department_id) {
       await assertDepartmentInScope(req.user, req.body.department_id);
+      const course = await resolveCourseForDepartment(req.body.department_id, req.body.course_id);
+      updates.course_id = course.course_id;
+    } else if (req.body.course_id) {
+      const course = await resolveCourseForDepartment(student.department_id, req.body.course_id);
+      updates.course_id = course.course_id;
     }
 
     const allowed = ["name", "email", "gender", "department_id", "year_of_study", "academic_status"];
-    const updates = {};
     for (const k of allowed) {
       if (req.body[k] !== undefined) updates[k] = req.body[k];
     }
@@ -465,18 +585,26 @@ export const updateRegistrarStudent = async (req, res) => {
 export const getRegistrarEnrollments = async (req, res) => {
   try {
     const scopeCollegeId = resolveCollegeScope(req.user, req.query.college_id);
-    let studentFilter = {};
+    const studentFilter = {};
+    let scopedStudentIds = null;
     if (scopeCollegeId) {
-      const depts = await Department.findAll({ where: { college_id: scopeCollegeId }, attributes: ["department_id"] });
-      const deptIds = depts.map((d) => d.department_id);
+      const deptIds = await getDepartmentIdsForCollege(scopeCollegeId);
       const scopedStudents = await Student.findAll({
         where: { department_id: deptIds.length ? deptIds : ["__NONE__"] },
         attributes: ["student_id"],
       });
-      const sIds = scopedStudents.map((s) => s.student_id);
-      studentFilter = { student_id: sIds.length ? sIds : ["__NONE__"] };
+      scopedStudentIds = scopedStudents.map((student) => student.student_id);
+      studentFilter.student_id = scopedStudentIds.length ? scopedStudentIds : ["__NONE__"];
     }
-    if (req.query.student_id) studentFilter.student_id = req.query.student_id;
+    if (req.query.student_id) {
+      // Do not let a query parameter replace the restricted id set. Intersect
+      // it instead, so another college's student id yields an empty result.
+      studentFilter.student_id = scopeCollegeId
+        ? scopedStudentIds.includes(req.query.student_id)
+          ? req.query.student_id
+          : ["__NONE__"]
+        : req.query.student_id;
+    }
     if (req.query.section_id) studentFilter.section_id = req.query.section_id;
     if (req.query.status) studentFilter.status = req.query.status;
 
@@ -512,9 +640,7 @@ export const createRegistrarEnrollment = async (req, res) => {
       await t.rollback();
       return res.status(404).json({ success: false, message: "Student not found" });
     }
-    if (student.department_id) {
-      await assertDepartmentInScope(req.user, student.department_id, t);
-    }
+    await assertStudentInScope(req.user, student, t);
 
     const section = await CourseSection.findByPk(section_id, {
       include: [{ model: Semester }, { model: Subject }],
@@ -525,6 +651,7 @@ export const createRegistrarEnrollment = async (req, res) => {
       await t.rollback();
       return res.status(404).json({ success: false, message: "Section not found" });
     }
+    await assertSectionInScope(req.user, section, t);
     if (!section.Semester?.is_active) {
       await t.rollback();
       return res.status(422).json({ success: false, code: "TERM_INACTIVE", message: "Section semester is not active" });
@@ -575,12 +702,15 @@ export const dropRegistrarEnrollment = async (req, res) => {
       await t.rollback();
       return res.status(404).json({ success: false, message: "Enrollment not found" });
     }
-    if (enrollment.Student?.department_id) {
-      await assertDepartmentInScope(req.user, enrollment.Student.department_id, t);
-    }
+    await assertStudentInScope(req.user, enrollment.Student, t);
 
     const section = await CourseSection.findByPk(enrollment.section_id, { lock: t.LOCK.UPDATE, transaction: t });
-    if (enrollment.status === "Enrolled" && section && section.enrolled_count > 0) {
+    if (!section) {
+      await t.rollback();
+      return res.status(404).json({ success: false, message: "Section not found" });
+    }
+    await assertSectionInScope(req.user, section, t);
+    if (enrollment.status === "Enrolled" && section.enrolled_count > 0) {
       await section.decrement("enrolled_count", { by: 1, transaction: t });
     }
     await enrollment.update({ status: "Dropped" }, { transaction: t });
@@ -599,20 +729,38 @@ export const getRegistrarSectionRoster = async (req, res) => {
     const { sectionId } = req.params;
     const section = await CourseSection.findByPk(sectionId, {
       include: [
-        { model: Subject, attributes: ["subject_id", "subject_name", "credit"] },
+        { model: Subject, attributes: ["subject_id", "subject_name", "credit", "course_id"] },
         { model: Semester, attributes: ["academic_year", "term"] },
       ],
     });
     if (!section) return res.status(404).json({ success: false, message: "Section not found" });
 
+    await assertSectionInScope(req.user, section);
+    const collegeId = resolveCollegeScope(req.user);
+    const studentInclude = {
+      model: Student,
+      attributes: ["student_id", "name", "email", "department_id", "academic_status"],
+    };
+
+    if (collegeId) {
+      // The section check above prevents cross-college sections. Also exclude
+      // any orphaned enrollment whose student is outside the registrar's scope.
+      const deptIds = await getDepartmentIdsForCollege(collegeId);
+      studentInclude.where = { department_id: deptIds.length ? deptIds : ["__NONE__"] };
+      studentInclude.required = true;
+    }
+
     const enrollments = await Enrollment.findAll({
       where: { section_id: sectionId },
-      include: [{ model: Student, attributes: ["student_id", "name", "email", "department_id", "academic_status"] }],
+      include: [studentInclude],
       order: [["enrolled_at", "ASC"]],
     });
 
     return res.json({ success: true, section, roster: enrollments });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     console.error("GetRegistrarSectionRoster Error:", error);
     return res.status(500).json({ success: false, message: "Internal server error" });
   }
@@ -627,9 +775,7 @@ export const getRegistrarStudentSummary = async (req, res) => {
     });
     if (!student) return res.status(404).json({ success: false, message: "Student not found" });
 
-    if (student.department_id) {
-      await assertDepartmentInScope(req.user, student.department_id);
-    }
+    await assertStudentInScope(req.user, student);
 
     const [enrollments, semesterResults, attendanceRows] = await Promise.all([
       Enrollment.findAll({
@@ -790,17 +936,7 @@ export const toggleStudentStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: "Student not found" });
     }
 
-    // Scope check: College Registrar can only deactivate students in their college
-    if (student.department_id) {
-      const dept = await Department.findOne({ where: { department_id: student.department_id }, transaction: t });
-      if (dept && dept.college_id) {
-        const resolved = resolveCollegeScope(req.user, dept.college_id);
-        if (resolved && resolved !== dept.college_id) {
-          await t.rollback();
-          return res.status(403).json({ success: false, message: "Access denied: student not in your college scope" });
-        }
-      }
-    }
+    await assertStudentInScope(req.user, student, t);
 
     // Prevent self-deactivation
     if (student.user_id === req.user?.uid && status === "inactive") {
@@ -822,6 +958,9 @@ export const toggleStudentStatus = async (req, res) => {
     return res.json({ success: true, message: `Student status set to ${status}`, data: { student_id, status } });
   } catch (error) {
     await t.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     console.error("ToggleStudentStatus Error:", error);
     return res.status(500).json({ success: false, message: "Internal server error" });
   }

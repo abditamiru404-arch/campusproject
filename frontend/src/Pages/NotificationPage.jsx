@@ -6,16 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/common/States";
 import { getApiErrorMessage } from "../utils/apiError";
 import api from "../api/axios";
 
-/**
- * Notifications inbox (all roles).
- *
- * Previously this page had no loading and no error state: a failed request
- * rendered the "No notifications" empty state, which told the user they were
- * "all caught up" when the request had actually failed. It also used the array
- * index as a React key.
- *
- * Endpoint (unchanged): GET /api/notifications/my → { notifications: [...] }
- */
+/** Notifications inbox for every authenticated role. */
 const NotificationPage = () => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);

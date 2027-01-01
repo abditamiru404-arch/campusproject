@@ -1,106 +1,77 @@
-# System Architecture — Haramaya University SIS
+# System Architecture
 
-## 1. Architectural Overview
+## Overview
 
-The **Haramaya University SIS** is a decoupled **full-stack monorepo** built with a **Client–Server REST API architecture**:
+Haramaya University SIS is a full-stack monorepo with a React single-page application and an Express REST API.
 
-- **Frontend (`frontend/`)**: Single-Page Application (SPA) built with **React 19**, **Vite 7**, **React Router v7**, and **Tailwind CSS v3**.
-- **Backend (`backend/`)**: RESTful API server built with **Node.js (ESM)**, **Express v5**, and **Sequelize ORM v6**.
-- **Database**: Relational **MySQL 8.0+** database with **32 models** and **32 versioned migrations**.
-- **Authentication**: Stateless **JWT** tokens delivered via **HTTP-only cookies** (`withCredentials: true`) with Bearer header fallback.
-
-```mermaid
-flowchart TB
-    subgraph Client["Frontend SPA (React 19 + Vite 7)"]
-        UI["68 Lazy-Loaded Pages\n(Admin / Faculty / Student / Public)"]
-        Ctx["Context Providers\n(Theme, Sidebar, Toast, Confirm)"]
-        Router["ProtectedRoute + React Router v7"]
-        Axios["Axios Instance\n(withCredentials: true)"]
-        PDF_C["Client PDF (jsPDF + html2canvas)"]
-        UI --> Ctx
-        UI --> Router
-        UI --> Axios
-        UI --> PDF_C
-    end
-
-    subgraph Server["Backend API (Node.js + Express v5)"]
-        Sec["Helmet + Compression + Morgan + CORS"]
-        Rate["Rate Limiter\n(apiLimiter / loginLimiter)"]
-        AuthMW["Auth & Role Middleware\n(JWT + Admin/Faculty Guards)"]
-        FlagMW["Feature Flag Middleware\n(Runtime DB Toggle)"]
-        Routes["28 Route Modules (/api/*)"]
-        Ctrl["28 Controllers"]
-        Svc["7 Services\n(Timetable, IDs, Fees, Email)"]
-        PDF_S["Server PDF (PDFKit)"]
-        Sec --> Rate --> AuthMW --> FlagMW --> Routes --> Ctrl --> Svc
-        Ctrl --> PDF_S
-    end
-
-    subgraph DB["MySQL Database"]
-        ORM["Sequelize ORM (Pool: max 15, min 2)"]
-        Tables["32 Relational Tables"]
-        ORM --> Tables
-    end
-
-    Axios -- "HTTPS / JSON + HTTP-only Cookie" --> Sec
-    Ctrl --> ORM
+```text
+React SPA
+  ├── React Router + ProtectedRoute
+  ├── Axios (withCredentials: true)
+  └── Tailwind / shared UI components
+                 |
+                 | HTTPS / JSON / HttpOnly session cookie
+                 v
+Express API
+  ├── security and request middleware
+  ├── authentication and scope middleware
+  ├── routes -> controllers -> services / Sequelize models
+  └── PDF, upload, and email integrations
+                 |
+                 v
+Relational database (MySQL in shared deployments; SQLite for local tests)
 ```
 
----
+## Backend
 
-## 2. Backend Architecture (`backend/`)
+`backend/app.js` is the entry point. The request pipeline includes request correlation, Helmet, compression, Morgan, CORS, JSON and cookie parsing, response timing, safe error responses, rate limiting, route handlers, and terminal 404/error handlers.
 
-### 2.1 Entry Point & Middleware Pipeline ([`backend/app.js`](../backend/app.js))
-Requests pass through a layered middleware pipeline in the following order:
-1. **`helmet`** (`crossOriginResourcePolicy: "cross-origin"`): Sets HTTP security headers while allowing static `/uploads` assets to load from the frontend origin.
-2. **`compression`**: Gzip/deflate compresses JSON API responses.
-3. **`morgan`**: HTTP request logging (`combined` in production, `dev` in development).
-4. **`cors`**: Whitelists `localhost:5173`, `127.0.0.1:5173`, and `SERVER_IP:5173` with `credentials: true`.
-5. **`express.json()` & `cookieParser()`**: Parses JSON payloads and cookies.
-6. **`express.static("uploads")`**: Serves profile pictures and learning materials at `/uploads`.
-7. **`responseTimeLogger`**: Measures and logs endpoint response latency.
-8. **`apiLimiter`**: Protects `/api/*` endpoints (500 requests / 15 minutes per IP; `loginLimiter` enforces 5 attempts / 15 minutes).
-9. **Route-Level Guards**:
-   - `authMiddleware`: Verifies JWT from `req.cookies.token` or `Authorization: Bearer <token>`.
-   - `adminMiddleware` / `adminOrFacultyMiddleware`: Enforces Role-Based Access Control (RBAC).
-   - `featureGuard(featureKey)`: Checks `FeatureFlag` in MySQL to enable/disable modules at runtime.
+The main layers are:
 
-### 2.2 Layer Responsibilities
-- **Routes (`backend/src/routes/` — 28 files)**: Map HTTP verbs and paths to middleware and controller handlers.
-- **Controllers (`backend/src/controllers/` — 28 files)**: Handle request validation, database transactions (`sequelize.transaction()`), business rules, and HTTP responses.
-- **Services (`backend/src/services/` — 7 files)**: Encapsulate reusable domain logic (`generateTimeTable.js`, `generateEnrollmentId.js`, `generateFacultyId.js`, `generateClasses.js`, `assignStudentFeesService.js`, `academicYear.js`, `sendEmail.js`).
-- **Models & Migrations (`backend/src/model/` & `backend/src/migrations/` — 32 each)**: Define schema, constraints, and associations in [`model/index.js`](../backend/src/model/index.js).
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| Routes | `backend/src/routes/` | Map HTTP methods and paths to middleware and controllers. |
+| Controllers | `backend/src/controllers/` | Validate requests, enforce workflow rules, use transactions, and return responses. |
+| Middleware | `backend/src/middleware/` | Authenticate sessions, enforce roles and scopes, validate payloads, and sanitize errors. |
+| Services | `backend/src/services/` | Reuse domain logic such as enrollment, teaching, hierarchy, fees, and email. |
+| Models | `backend/src/model/` and `backend/src/models/` | Define Sequelize models and associations. |
+| Migrations | `backend/src/migrations/` | Define the versioned database schema. |
 
----
+### Authentication and authorization
 
-## 3. Database Architecture (32 Models)
+- Login verifies the username and bcrypt password hash.
+- A signed JWT is issued as the `token` HttpOnly cookie.
+- `authMiddleware` reads that cookie; bearer tokens are not accepted as an application session.
+- `scopeMiddleware` provides canonical role checks plus college, department, instructor, and student-self scope checks.
+- Password-reset cookies are separate, short-lived, and cleared after use.
 
-The relational schema is organized into five core domains:
+### Database
 
-| Domain | Models / Tables |
-|--------|-----------------|
-| **Identity & RBAC** | `Role`, `User`, `Admin`, `Faculty`, `Student`, `StudentPersonalDetails`, `EmployeePersonalDetails` |
-| **Academic Structure** | `Department`, `Course`, `Class`, `Subject`, `SubjectComponent`, `Timetable`, `SessionPlanning`, `LearningMaterial` |
-| **Attendance & Evaluation** | `Attendance`, `Exam`, `ExamTimetable`, `StudentMarks`, `SubjectResult`, `SemesterResult`, `Result`, `Backlog`, `BacklogAttempt` |
-| **Finance** | `FeeStructure`, `StudentFee`, `FeePayment` |
-| **Governance & Engagement** | `Notification`, `Event`, `Feedback`, `FeatureFlag` |
+The project contains both the original `src/model` tree and the newer `src/models` tree used by the SIS services. Migrations live in `src/migrations`. MySQL is the shared/production option; SQLite is supported for local development and isolated tests.
 
-Connection pooling is configured in [`backend/src/config/db.js`](../backend/src/config/db.js) (`max: 15`, `min: 2`, `acquire: 30000ms`, `idle: 10000ms`).
+### Integrations
 
----
+- **Multer** handles profile and learning-material uploads.
+- Only `/uploads/profiles` is exposed as static files, and it requires authentication. Learning-material downloads go through the authorized controller.
+- **PDFKit** generates server-side fee receipts.
+- **Nodemailer** sends password-reset email when email settings are configured; delivery failures are handled without logging credentials.
+- **React PDF utilities** (`jsPDF` and `html2canvas`) support client-side documents such as hall tickets.
 
-## 4. Frontend Architecture (`frontend/`)
+## Frontend
 
-### 4.1 Routing & Code Splitting ([`frontend/src/App.jsx`](../frontend/src/App.jsx))
-- Uses `createBrowserRouter` with `React.lazy()` + `Suspense` across **68 page components** (`frontend/src/Pages/`).
-- Routes are partitioned by role:
-  - **Public**: Home, Login, Register, Forgot Password, About Us, Know More.
-  - **Admin (`/admin/Dashboard/*`)**: User/academic management, exam & result generation, fee structures & payments, reports, feature flags.
-  - **Faculty (`/faculty/dashboard/*`)**: Attendance marking/updating, session planning, marks entry, learning materials, feedback view.
-  - **Student (`/student/dashboard/*`)**: Timetable, attendance report, exam results, hall ticket PDF, fee receipt PDF, learning materials, feedback submission.
-- [`ProtectedRoute.jsx`](../frontend/src/routes/ProtectedRoute.jsx) enforces client-side role checks and redirects unauthorized users to `/LoginPage` or `/unauthorized`.
+`frontend/src/App.jsx` defines public, shared, and role-protected routes. Page modules are lazy-loaded where appropriate.
 
-### 4.2 Build & Performance Optimization ([`frontend/vite.config.js`](../frontend/vite.config.js))
-- **Vendor Chunk Splitting**: `manualChunks` isolates `react-vendor` (`react`, `react-dom`, `react-router-dom`), `ui-vendor` (`framer-motion`, `lucide-react`), and `pdf-vendor` (`jspdf`, `html2canvas`) so heavy libraries are cached independently and loaded only when needed.
-- **Centralized API Client** ([`frontend/src/api/axios.js`](../frontend/src/api/axios.js)): Configured with `VITE_API_BASE_URL` and `withCredentials: true`.
-- **UI System**: Shared layout shell (`NavbarDashboard`, `SideBarDashboard`, `MainPanelDashboard`) driven by [`sidebarNavigation.js`](../frontend/src/config/sidebarNavigation.js) and global contexts (`ThemeContext`, `SidebarContext`, `ToastContext`, `ConfirmContext`).
+- `frontend/src/api/axios.js` is the shared HTTP client. It uses a relative base URL by default, sends credentials, adds request correlation IDs, and maps failures to safe user messages.
+- `frontend/src/routes/ProtectedRoute.jsx` verifies `/api/auth/me` before rendering protected content.
+- `frontend/src/utils/roles.js` and `frontend/src/utils/auth.js` normalize role aliases and keep non-sensitive profile data out of persistent credential storage.
+- `frontend/vite.config.js` supports the development API proxy and hosted preview hosts.
+
+The frontend has shared layout, table, form, confirmation, toast, and state components under `frontend/src/ui` and `frontend/src/Components`.
+
+## Security boundaries
+
+1. The API authenticates every protected request.
+2. The API enforces role and record scope; hiding a frontend action is only convenience.
+3. College registrars are restricted to their assigned college, and department heads to their assigned department.
+4. Students can access only their own self-service records.
+5. Technical database, driver, and stack details are not returned to clients.

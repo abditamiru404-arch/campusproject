@@ -1,21 +1,4 @@
-/**
- * One place that turns an axios/network failure into something a student,
- * registrar or finance officer can act on.
- *
- * Why this exists: pages used to read `err.response?.data?.message` inline,
- * which quietly produced `undefined` for every response that did not carry a
- * `message` (Express HTML pages, bare arrays, 204s, timeouts). Every screen now
- * calls `getApiErrorMessage(error, fallback)` so the same failure reads the
- * same way everywhere.
- *
- * Rules:
- *   · the backend message is used when it is written for a person;
- *   · technical text (SQL, driver, stack, HTML, JSON blobs) is never shown;
- *   · the HTTP status decides the fallback, so 401/403/404/409/429/5xx read
- *     differently instead of collapsing into one message;
- *   · validation responses surface the first field-level message;
- *   · 5xx answers include the backend `requestId` as a reference.
- */
+/** Convert axios and network failures into safe, user-facing messages. */
 
 /** Text that is internal plumbing, not a sentence for a user. */
 const TECHNICAL_PATTERN =

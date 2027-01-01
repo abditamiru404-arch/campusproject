@@ -8,6 +8,7 @@ import { Op } from "sequelize";
 import { User } from "../model/User.js"
 import { sequelize } from "../config/db.js";
 import { Student } from "../model/Student.js";
+import { isFacultyUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 
 
 const generatePlanId = () => {
@@ -21,7 +22,7 @@ export const createSessionPlan = async (req, res) => {
         const role = req.user.role;
         const user_id = req.user.uid;
 
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(400).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -51,7 +52,6 @@ export const createSessionPlan = async (req, res) => {
             date,
            
         } = req.body;
-        console.log(req.body);
          const status = "Pending";
         if (!class_pk || !subject_id || !topics || !lecture_no || !date) {
             return res.status(400).json({
@@ -77,7 +77,6 @@ export const createSessionPlan = async (req, res) => {
 
         const dateObj = new Date(date);
         const dayOfWeek = getDayOfWeekFromDate(dateObj);
-        console.log(dayOfWeek);
         // Check if faculty has lecture on this date
         const timetableEntry = await Timetable.findOne({
             where: {
@@ -144,7 +143,6 @@ export const createSessionPlan = async (req, res) => {
         });
 
         if (existingPlan) {
-            console.log("Plan already exists:", existingPlan.plan_id);
             return res.status(400).json({
                 success: false,
                 message: `Session plan already exists for lecture ${lecture_no}`,
@@ -214,7 +212,7 @@ export const getFacultyTechInfo = async (req, res) => {
         const role = req.user.role;
         const user_id = req.user.uid;
 
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(400).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -349,10 +347,9 @@ export const getAllSessionPlans = async (req, res) => {
         const role = req.user.role;
         const user_id = req.user.uid;
 
-        console.log(role, user_id);
 
         // ✅ Only Faculty Allowed
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(403).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -423,7 +420,6 @@ export const getAllSessionPlans = async (req, res) => {
                 
                 // ✅ Try from timetable first
                 let subject = null;
-                console.log(plan.subject_id)
                 if (timetableSubjectIds.includes(plan.subject_id)) {
                     subject = await Subject.findOne({where:{subject_id:plan.subject_id}}, {
                         attributes: ['subject_name']
@@ -501,7 +497,7 @@ export const getFacultyScheduleForDate = async (req, res) => {
         const user_id = req.user.uid;
         const { date } = req.query;
 
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(400).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -736,8 +732,7 @@ export const updateSessionPlan = async (req, res) => {
         const role = req.user.role;
         const plan_id  = req.params.plan_id;
         const user_id = req.user.uid;
-        console.log(plan_id);
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(400).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -863,7 +858,7 @@ export const deleteSessionPlan = async (req, res) => {
         const user_id = req.user.uid;
         const { plan_id } = req.params;
 
-        if (role !== "Faculty") {
+        if (!isFacultyUser(req.user)) {
             return res.status(400).json({
                 success: false,
                 message: "Access denied. Only faculty can access this information."
@@ -936,7 +931,7 @@ export const getSessionPlanBySubject = async (req, res) => {
     // =========================
     // 👨‍🏫 FACULTY
     // =========================
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const facultyUser = await User.findOne({
         where: { user_id },
         attributes: ["username"]
@@ -979,7 +974,7 @@ export const getSessionPlanBySubject = async (req, res) => {
     // =========================
     // 👨‍🎓 STUDENT
     // =========================
-    else if (role === "Student") {
+    else if (isStudentUser(req.user)) {
       const student = await Student.findOne({
         where: { user_id },
         attributes: ["student_id", "class_pk"]
@@ -1081,9 +1076,8 @@ export const updateSessionPlanStatus = async (req, res) => {
     const user_id = req.user.uid;
     const { id } = req.params;
     const { status } = req.body;
-    console.log(id);
 
-    if (role !== "Faculty") {
+    if (!isFacultyUser(req.user)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -1130,7 +1124,7 @@ export const getFacultySubjectsFromTimetable = async (req, res) => {
     // =========================
     // 🎓 FACULTY LOGIC
     // =========================
-    if (role === "Faculty") {
+    if (isFacultyUser(req.user)) {
       const facultyUser = await User.findOne({
         where: { user_id },
         attributes: ["username"]
@@ -1164,7 +1158,7 @@ export const getFacultySubjectsFromTimetable = async (req, res) => {
     // =========================
     // 👨‍🎓 STUDENT LOGIC
     // =========================
-    else if (role === "Student") {
+    else if (isStudentUser(req.user)) {
       const student = await Student.findOne({
         where: { user_id },
         attributes: ["student_id", "class_pk"]

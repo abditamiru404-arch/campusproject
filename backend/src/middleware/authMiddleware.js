@@ -1,10 +1,11 @@
 import jwt from "jsonwebtoken";
+import { hasAllowedRole } from "./scopeMiddleware.js";
 
 export const authMiddleware = (req, res, next) => {
-  let token = req.cookies?.token;
-  if (!token && req.headers?.authorization?.startsWith("Bearer ")) {
-    token = req.headers.authorization.split(" ")[1];
-  }
+  // The session is cookie-only. Accepting a bearer token here would make the
+  // frontend's localStorage migration cosmetic and would let old clients bypass
+  // the HttpOnly session policy.
+  const token = req.cookies?.token;
 
   if (!token) {
     return res.status(401).json({
@@ -36,7 +37,7 @@ export const authorizeRoles = (...allowedRoles) => (req, res, next) => {
     });
   }
 
-  if (!allowedRoles.includes(req.user.role)) {
+  if (!hasAllowedRole(req.user, allowedRoles)) {
     return res.status(403).json({
       success: false,
       code: "FORBIDDEN",

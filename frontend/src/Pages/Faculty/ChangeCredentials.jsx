@@ -3,10 +3,11 @@ import { useForm } from "react-hook-form";
 import DashboardChildPageTemplate from "../../ui/Templates/DashboardChildPageTemplate";
 import DashboardChildPageCard from "../../ui/Cards/DashboardChildPageCard";
 import CancelButton from "../../ui/Buttons/CancelButton";
-import EyeIconButton from "../../ui/Buttons/EyeIconButton"; // 👈 Import Eye Component
+import EyeIconButton from "../../ui/Buttons/EyeIconButton";
 import api from "../../api/axios";
 import { useToast } from "../../context/ToastContext";
 import { getApiErrorMessage } from "../../utils/apiError.js";
+import { logout } from "../../utils/auth.js";
 
 const ChangeCredentials = () => {
   const { showToast } = useToast();
@@ -55,9 +56,26 @@ const ChangeCredentials = () => {
 
       showToast(response.data?.message || "Saved.", "success")
 
-      // Logout after successful password change
-      localStorage.removeItem("token");
-      window.location.href = "/LoginPage";
+      // The password endpoint clears the HttpOnly cookie. Ask the server to
+      // log out as well, then verify the session instead of trusting local
+      // storage removal alone.
+      await api.post("/api/auth/logout").catch(() => {});
+      logout();
+      let loggedOut = false;
+      try {
+        const sessionCheck = await fetch("/api/auth/me", {
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        });
+        loggedOut = sessionCheck.status === 401;
+      } catch {
+        loggedOut = false;
+      }
+      if (!loggedOut) {
+        setServerError("Password updated, but the server could not confirm logout. Please try signing in again.");
+        return;
+      }
+      window.location.assign("/LoginPage");
     } catch (error) {
       // Keep what the user typed: a failed password change must not force them
       // to retype the form. Only the message changes.

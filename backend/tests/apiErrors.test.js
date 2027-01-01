@@ -147,6 +147,20 @@ test("sanitizeBody maps a technical 4xx message instead of echoing it", () => {
   assert.doesNotMatch(JSON.stringify(body), /ER_DUP_ENTRY/);
 });
 
+test("sanitizeBody also sanitizes legacy error fields", () => {
+  const duplicate = sanitizeBody(mockReq(), mockRes(400), {
+    error: "ER_DUP_ENTRY: Duplicate entry 'STU-1' for key 'student_id'",
+  });
+  assert.equal(duplicate.message, SAFE_DUPLICATE);
+  assert.equal(duplicate.code, "DUPLICATE_RECORD");
+  assert.equal(duplicate.error, undefined);
+  assert.doesNotMatch(JSON.stringify(duplicate), /ER_DUP_ENTRY|STU-1/);
+
+  const forbidden = sanitizeBody(mockReq(), mockRes(403), { error: "Access denied" });
+  assert.equal(forbidden.message, "You do not have permission to perform this action.");
+  assert.equal(forbidden.error, undefined);
+});
+
 test("sanitizeBody strips technical entries from errors and details", () => {
   const body = sanitizeBody(mockReq(), mockRes(400), {
     success: false,

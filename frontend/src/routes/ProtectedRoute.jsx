@@ -1,72 +1,55 @@
 import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import api from "../api/axios";
-import { getUser, getUserRole, logout, saveUser } from "../utils/auth";
+import { getUser, logout, saveUser } from "../utils/auth";
 import { roleMatches, normalizeRole } from "../utils/roles";
 
 /**
- * Route guard (usability layer — the backend remains the authorisation
- * authority).
- *
- * Audit fixes:
- *  • role comparison goes through `roleMatches`, so `allowedRole="Registrar"`
- *    now accepts `central_registrar` / `college_registrar` and casing variants.
- *    Previously those users were sent to /unauthorized.
- *  • the session is verified once per navigation instead of rendering a
- *    full-screen spinner even when a valid cached session exists — a cached
- *    role renders immediately and re-validates in the background.
- *  • redirect target preserves the attempted URL so login can return the user
- *    to where they were going.
+ * UI guard only; the API remains the authorization authority. A cached role is
+ * never treated as proof of a session: protected children render only after
+ * /api/auth/me returns a fresh role.
  */
 const ProtectedRoute = ({ children, allowedRole }) => {
   const location = useLocation();
-  const cachedRole = getUserRole();
-
-  const [status, setStatus] = useState(cachedRole ? "authorized" : "checking");
+  const [status, setStatus] = useState("checking");
   const [bounceReason, setBounceReason] = useState("");
-  const [verifiedRole, setVerifiedRole] = useState(normalizeRole(cachedRole));
+  const [verifiedRole, setVerifiedRole] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
 
     const verifySession = async () => {
+      setStatus("checking");
       try {
         const res = await api.get("/api/auth/me");
         if (!isMounted) return;
 
         const freshUser = res.data || {};
-        const existing = getUser() || {};
-        saveUser({ ...existing, ...freshUser });
-
-        const nextRole = normalizeRole(freshUser.role) || normalizeRole(existing.role);
-        setVerifiedRole(nextRole);
-
-        if (allowedRole && !roleMatches(nextRole, allowedRole)) {
-          setStatus("unauthorized");
-        } else {
-          setStatus("authorized");
+        const nextRole = normalizeRole(freshUser.role);
+        if (!nextRole) {
+          logout();
+          setBounceReason("expired");
+          setStatus("unauthenticated");
+          return;
         }
+
+        saveUser({ ...(getUser() || {}), ...freshUser });
+        setVerifiedRole(nextRole);
+        setStatus(allowedRole && !roleMatches(nextRole, allowedRole) ? "unauthorized" : "authorized");
       } catch (error) {
         if (!isMounted) return;
         logout();
-        // Tell the login page why the guard sent the user back: an expired
-        // session and an unreachable API need different words, and a silent
-        // redirect looked like the sign-in had done nothing.
         setBounceReason(error?.response?.status === 401 ? "expired" : "unreachable");
         setStatus("unauthenticated");
       }
     };
 
-    if (!cachedRole) {
-      setStatus("checking");
-    }
     verifySession();
-
     return () => {
       isMounted = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowedRole, location.pathname]);
+    // Re-verify when the destination or its role requirement changes.
+  }, [allowedRole, location.pathname, location.search]);
 
   if (status === "checking") {
     return (
@@ -86,7 +69,10 @@ const ProtectedRoute = ({ children, allowedRole }) => {
       <Navigate
         to="/LoginPage"
         replace
-        state={{ from: location.pathname, reason: bounceReason || undefined }}
+        state={{
+          from: `${location.pathname}${location.search}`,
+          reason: bounceReason || undefined,
+        }}
       />
     );
   }
@@ -95,7 +81,7 @@ const ProtectedRoute = ({ children, allowedRole }) => {
     return <Navigate to="/unauthorized" replace />;
   }
 
-  // Guard against a cached role that the fresh server-side role contradicts.
+  // Defense in depth if the allowed role changes during a navigation.
   if (allowedRole && verifiedRole && !roleMatches(verifiedRole, allowedRole)) {
     return <Navigate to="/unauthorized" replace />;
   }

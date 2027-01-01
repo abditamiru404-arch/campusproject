@@ -1,39 +1,63 @@
 import { assertTermAllowsMutation } from "../policies/lifecyclePolicy.js";
 
-const REGISTRAR_ALIASES = new Set(["Registrar", "central_registrar", "college_registrar"]);
-const DEPARTMENT_HEAD_ALIASES = new Set(["DepartmentHead", "department_head"]);
-const FACULTY_ALIASES = new Set(["Faculty", "faculty"]);
+const roleKey = (role) => String(role || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+const roleOf = (user) => (typeof user === "string" ? user : user?.role);
+const REGISTRAR_ALIASES = new Set(["registrar", "central_registrar", "college_registrar", "centralregistrar", "collegeregistrar"]);
+const DEPARTMENT_HEAD_ALIASES = new Set(["departmenthead", "department_head", "depthead"]);
+const FACULTY_ALIASES = new Set(["faculty", "instructor", "teacher"]);
+const ADMIN_ALIASES = new Set(["admin", "administrator"]);
+const STUDENT_ALIASES = new Set(["student"]);
+const FINANCE_ALIASES = new Set(["finance", "financeofficer", "finance_officer"]);
+
+export const isAdminUser = (user) => Boolean(user && ADMIN_ALIASES.has(roleKey(roleOf(user))));
+export const isStudentUser = (user) => Boolean(user && STUDENT_ALIASES.has(roleKey(roleOf(user))));
+export const isRegistrarUser = (user) => Boolean(user && REGISTRAR_ALIASES.has(roleKey(roleOf(user))));
+export const isFinanceUser = (user) => Boolean(user && FINANCE_ALIASES.has(roleKey(roleOf(user))));
 
 export const isCentralRegistrar = (user) => {
   if (!user) return false;
-  if (user.role === "central_registrar") return true;
-  return user.role === "Registrar" && user.scope_type === "CENTRAL";
+  const role = roleKey(roleOf(user));
+  if (["central_registrar", "centralregistrar"].includes(role)) return true;
+  return role === "registrar" && String(user.scope_type || "").toUpperCase() === "CENTRAL";
 };
 
 export const isCollegeRegistrar = (user) => {
   if (!user) return false;
-  if (user.role === "college_registrar") return true;
-  return user.role === "Registrar" && user.scope_type !== "CENTRAL";
+  const role = roleKey(roleOf(user));
+  if (["college_registrar", "collegeregistrar"].includes(role)) return true;
+  return role === "registrar" && String(user.scope_type || "").toUpperCase() !== "CENTRAL";
 };
 
 export const isDepartmentHead = (user) => {
   if (!user) return false;
-  return DEPARTMENT_HEAD_ALIASES.has(user.role) || Boolean(user.is_department_head);
+  const role = roleKey(roleOf(user));
+  return DEPARTMENT_HEAD_ALIASES.has(role)
+    || (FACULTY_ALIASES.has(role) && Boolean(user?.is_department_head));
 };
 
 export const isFacultyUser = (user) => {
   if (!user) return false;
-  return FACULTY_ALIASES.has(user.role) || DEPARTMENT_HEAD_ALIASES.has(user.role);
+  return FACULTY_ALIASES.has(roleKey(roleOf(user))) || isDepartmentHead(user);
 };
 
+const matchesAllowedRole = (allowedRole, user) => {
+  const allowed = roleKey(allowedRole);
+  if (allowed === "admin" || allowed === "administrator") return isAdminUser(user);
+  if (allowed === "registrar") return isRegistrarUser(user);
+  if (["central_registrar", "centralregistrar"].includes(allowed)) return isCentralRegistrar(user);
+  if (["college_registrar", "collegeregistrar"].includes(allowed)) return isCollegeRegistrar(user);
+  if (DEPARTMENT_HEAD_ALIASES.has(allowed)) return isDepartmentHead(user);
+  if (FACULTY_ALIASES.has(allowed)) return isFacultyUser(user);
+  if (allowed === "student") return isStudentUser(user);
+  if (FINANCE_ALIASES.has(allowed)) return isFinanceUser(user);
+  return Boolean(roleOf(user)) && roleKey(roleOf(user)) === allowed;
+};
+
+export const hasAllowedRole = (user, allowedRoles) =>
+  allowedRoles.some((role) => matchesAllowedRole(role, user));
+
 export const requireRoles = (...allowedRoles) => (req, res, next) => {
-  const userRole = req.user?.role;
-  const isAllowed =
-    Boolean(userRole) &&
-    (allowedRoles.includes(userRole) ||
-      (allowedRoles.includes("Registrar") && REGISTRAR_ALIASES.has(userRole)) ||
-      (allowedRoles.includes("DepartmentHead") && isDepartmentHead(req.user)) ||
-      (allowedRoles.includes("Faculty") && isFacultyUser(req.user)));
+  const isAllowed = hasAllowedRole(req.user, allowedRoles);
 
   if (!isAllowed) {
     return res.status(403).json({
@@ -57,7 +81,7 @@ export const resolveCollegeScope = (user, requestedCollegeId = null) => {
     throw err;
   }
 
-  if (user.role === "Admin" || isCentralRegistrar(user)) {
+  if (isAdminUser(user) || isCentralRegistrar(user)) {
     return requestedCollegeId || null;
   }
 
@@ -75,7 +99,11 @@ export const resolveCollegeScope = (user, requestedCollegeId = null) => {
     return user.college_id;
   }
 
-  return user.college_id || requestedCollegeId || null;
+  // Other roles may have a college attached to their profile, but they must
+  // never be able to choose an arbitrary college through a query parameter.
+  // University-wide roles are handled above; restricted registrars are handled
+  // by the branch above as well.
+  return user.college_id || null;
 };
 
 /**
@@ -106,7 +134,7 @@ export const resolveDepartmentScope = (user, requestedDepartmentId = null) => {
     throw err;
   }
 
-  if (user.role === "Admin") {
+  if (isAdminUser(user)) {
     return requestedDepartmentId || null;
   }
 
@@ -152,7 +180,7 @@ export const requireDepartmentHeadScope = (req, res, next) => {
  * Verifies that a Faculty / Instructor is assigned to the target section.
  */
 export const assertSectionInstructor = (facultyId, section) => {
-  if (!facultyId || !section || section.faculty_id !== facultyId) {
+  if (!facultyId || !section || String(section.faculty_id) !== String(facultyId)) {
     const err = new Error("Access denied: you are not the assigned instructor for this section");
     err.statusCode = 403;
     throw err;
@@ -163,8 +191,8 @@ export const assertSectionInstructor = (facultyId, section) => {
  * Enforces that only an authenticated Student can access self-service routes,
  * and rejects any attempt to access another student's student_id with 403.
  */
-export const requireStudentSelf = (req, res, next) => {
-  if (!req.user || req.user.role !== "Student") {
+export const requireStudentSelf = async (req, res, next) => {
+  if (!isStudentUser(req.user)) {
     return res.status(403).json({
       success: false,
       code: "FORBIDDEN_ROLE",
@@ -172,7 +200,23 @@ export const requireStudentSelf = (req, res, next) => {
     });
   }
   const requestedId = req.params?.studentId || req.query?.student_id || null;
-  if (requestedId && req.user.student_id && requestedId !== req.user.student_id) {
+  let studentId = req.user.student_id;
+  if (!studentId) {
+    // Older JWTs did not carry student_id. Resolve it instead of treating a
+    // missing claim as permission to read an arbitrary student's records.
+    try {
+      const { Student } = await import("../model/Student.js");
+      const student = await Student.findOne({
+        where: { user_id: req.user.uid },
+        attributes: ["student_id"],
+      });
+      studentId = student?.student_id || null;
+      req.user.student_id = studentId;
+    } catch (error) {
+      return res.status(500).json({ success: false, message: "Unable to verify student access" });
+    }
+  }
+  if (requestedId && String(requestedId) !== String(studentId || "")) {
     return res.status(403).json({
       success: false,
       code: "FORBIDDEN_STUDENT_SCOPE",
@@ -213,12 +257,17 @@ export const verifyTeacherSectionAccess = ({ CourseSection, Semester, Subject, F
       return res.status(404).json({ success: false, message: "Course section not found" });
     }
 
-    const faculty = await Faculty.findOne({
-      where: { user_id: req.user.uid },
-      attributes: ["faculty_id", "name", "course_id"],
-    });
+    // Administrators may use the section workspace without a faculty profile;
+    // faculty must still be the instructor assigned to this exact section.
+    const isAdmin = isAdminUser(req.user);
+    const faculty = isAdmin
+      ? null
+      : await Faculty.findOne({
+          where: { user_id: req.user.uid },
+          attributes: ["faculty_id", "name", "course_id"],
+        });
 
-    if (!faculty || faculty.faculty_id !== section.faculty_id) {
+    if (!isAdmin && (!faculty || faculty.faculty_id !== section.faculty_id)) {
       return res.status(403).json({
         success: false,
         code: "FORBIDDEN_SECTION_SCOPE",

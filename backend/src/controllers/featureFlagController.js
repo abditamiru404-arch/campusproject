@@ -4,13 +4,15 @@ import {FeatureFlag} from "../model/FeatureFlag.js";
 // GET all feature flags (for admin panel)
 export const getAllFeatures = async (req, res) => {
   try {
-    console.log("hello")
     const features = await FeatureFlag.findAll();
-    console.log(features);
     res.json(features);
     
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Error fetching feature flags:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to load feature flags. Please try again later.",
+    });
   }
 };
 
@@ -38,6 +40,10 @@ export const toggleFeature = async (req, res) => {
       message: "Feature status updated",
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Error updating feature flag:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to update the feature flag. Please try again later.",
+    });
   }
 };
