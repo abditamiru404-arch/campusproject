@@ -41,8 +41,13 @@ verification all returned the results recorded below again.
   tests, actor routing checks, page render smoke test, and production build.
 - Frontend route audit checked 93 route paths, 83 lazy imports, and 84 page
   files without broken imports, duplicate paths, or dead sidebar links.
-- Actor routing and visible-permission checks passed 33/33; all 84 page
+- Actor routing and visible-permission checks passed 34/34; all 84 page
   modules rendered.
+- The cost-sharing actor check confirms only Admin, Registrar, and Finance
+  actors receive agreement-management links and create/edit routes; students
+  receive their self-service summary route. Finance uses manual student-ID
+  entry because the existing student-directory endpoints are not authorized
+  for Finance, and the API validates that the ID exists.
 - ESLint reported existing React hook dependency warnings. The production
   build completed and reported one bundle chunk above 500 kB.
 

@@ -229,6 +229,46 @@ check("every seeded actor maps back to its own panel (no cross-over)", () => {
   assert.equal(getDashboardPath("Student"), "/student/dashboard");
 });
 
+check("cost-sharing agreement management links are shown only to manager actors", () => {
+  const managerRoles = new Set([
+    "Admin",
+    "central_registrar",
+    "college_registrar",
+    "FinanceOfficer",
+  ]);
+
+  for (const actor of ACTORS) {
+    const dashboardPath = getDashboardPath(actor.role);
+    const links = getSidebarNavigation(actor.role, dashboardPath)
+      .flatMap((group) => group.items.map((navItem) => navItem.to));
+    const managerLinks = links.filter((link) =>
+      /CostSharing(?:Dashboard|Agreements|Clearance)/.test(link),
+    );
+
+    if (managerRoles.has(actor.role)) {
+      assert.ok(managerLinks.length > 0, `${actor.role} should see manager cost-sharing links`);
+      assert.ok(
+        managerLinks.some((link) => link.endsWith("/CostSharingAgreements")),
+        `${actor.role} needs the agreements route to reach the create/edit form`,
+      );
+    } else {
+      assert.deepEqual(managerLinks, [], `${actor.role} must not see manager agreement flows`);
+    }
+
+    if (actor.role === "Student") {
+      assert.ok(
+        links.some((link) => link.endsWith("/CostSharingStudentSummary")),
+        "students should see their own cost-sharing summary",
+      );
+    }
+  }
+
+  // Create/edit forms are registered under Admin, Registrar and Finance panels;
+  // there is no corresponding route under student, faculty or department-head.
+  assert.equal((appSource.match(/path: "CostSharingAgreements\/new"/g) || []).length, 3);
+  assert.equal((appSource.match(/path: "CostSharingAgreements\/:agreementId\/edit"/g) || []).length, 3);
+});
+
 let failed = 0;
 for (const result of results) {
   if (result.ok) {
