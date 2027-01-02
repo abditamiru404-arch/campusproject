@@ -6,6 +6,7 @@ import { User, Role, Admin, Faculty, Student, Registrar, College, Department, Co
 import { isSelfServiceRole } from "../policies/registrationPolicy.js";
 import { sequelize } from "../config/db.js";
 import { isAdminUser, isCentralRegistrar, isDepartmentHead, isFacultyUser, isRegistrarUser, isStudentUser } from "../middleware/scopeMiddleware.js";
+import { SESSION_COOKIE_MAX_AGE_MS, SESSION_JWT_EXPIRES_IN } from "../config/session.js";
 
 const findDepartmentForCourse = async (courseId, options = {}) => {
   if (!courseId) return null;
@@ -182,7 +183,7 @@ export const login = async (req, res) => {
         name,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "2h" }
+      { expiresIn: SESSION_JWT_EXPIRES_IN }
     );
 
     //  Store token in HttpOnly Cookie
@@ -190,7 +191,7 @@ export const login = async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 2 * 60 * 60 * 1000, // 2 hours
+      maxAge: SESSION_COOKIE_MAX_AGE_MS,
     });
 
     const roleRedirectMap = {
@@ -387,13 +388,13 @@ export const register = async (req, res) => {
         ...(canonicalRole === "faculty" ? { faculty_id: profile.faculty_id } : { student_id: profile.student_id }),
       },
       process.env.JWT_SECRET,
-      { expiresIn: "2h" }
+      { expiresIn: SESSION_JWT_EXPIRES_IN }
     );
     res.cookie("token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 2 * 60 * 60 * 1000,
+      maxAge: SESSION_COOKIE_MAX_AGE_MS,
     });
     await t.commit();
 

@@ -29,6 +29,7 @@ const {
 const { enrollInSection } = await import("../src/controllers/enrollmentController.js");
 const { getStudentCGPA, calculateWeightedGpa } = await import("../src/controllers/resultController.js");
 const { login } = await import("../src/controllers/authControllers.js");
+const { SESSION_COOKIE_MAX_AGE_MS } = await import("../src/config/session.js");
 const { updateMarks } = await import("../src/controllers/marksController.js");
 const {
   getRegistrarAcademicRecords,
@@ -271,9 +272,11 @@ test("login sets an HttpOnly cookie without returning the JWT in JSON", async (t
   assert.equal(res.body.token, undefined);
   assert.equal(res.cookieCall.name, "token");
   assert.equal(res.cookieCall.options.httpOnly, true);
+  assert.equal(res.cookieCall.options.maxAge, SESSION_COOKIE_MAX_AGE_MS);
   assert.ok(res.cookieCall.value);
   const session = jwt.verify(res.cookieCall.value, process.env.JWT_SECRET);
   assert.equal(session.student_id, "S1");
+  assert.equal(session.exp - session.iat, Math.floor(SESSION_COOKIE_MAX_AGE_MS / 1000));
   assert.equal(res.body.student_id, "S1");
 });
 

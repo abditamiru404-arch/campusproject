@@ -51,6 +51,16 @@ verification all returned the results recorded below again.
 - ESLint reported existing React hook dependency warnings. The production
   build completed and reported one bundle chunk above 500 kB.
 
+## Session lifetime
+
+- Login and self-registration now read `JWT_EXPIRES_IN` for the signed session
+  token and set the HttpOnly cookie to the same duration. The default is one
+  day; an unset or invalid value falls back to that default.
+- Previously both login paths hard-coded a two-hour token and cookie lifetime,
+  despite `.env.example` documenting `JWT_EXPIRES_IN=1d`.
+- Backend tests passed, including session duration parsing, and the local API
+  health endpoint returned HTTP 200 after the backend restart.
+
 ## Fixed during this pass
 
 - `/api/marks/exams` now returns HTTP 400 when `semester` or `academic_year`
