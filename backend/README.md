@@ -74,7 +74,7 @@ npm run db:setup
 npm run dev
 ```
 
-If MySQL is hosted elsewhere, set `DB_HOST`, `DB_PORT`, database name, username, password, and TLS settings in `.env`. The same `npm run db:setup` command creates missing tables and inserts development actors and sample records. It is safe to rerun and preserves existing rows. `npm run db:reset:dev` drops and recreates all model tables, so use it only with a disposable development database.
+If MySQL is hosted elsewhere, set `DB_HOST`, `DB_PORT`, database name, username, password, and TLS settings in `.env`. The same `npm run db:setup` command creates missing tables and inserts development actors and sample records. It also renames the seeded computing college to **College of Electrical and Computer Engineering**, keeping its existing IDs and codes. It is safe to rerun and preserves existing rows. `npm run db:reset:dev` drops and recreates all model tables, so use it only with a disposable development database.
 
 The server binds to `0.0.0.0` and uses `PORT` or `5000` by default.
 

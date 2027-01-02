@@ -71,7 +71,7 @@ const DEMO_ROLE_IDS = {
 const seed = async () => {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  const collegeName = "College of Computing and Informatics";
+  const collegeName = "College of Electrical and Computer Engineering";
   const college =
     (await College.findOne({
       where: {
@@ -87,6 +87,9 @@ const seed = async () => {
       college_code: "CICT",
       college_name: collegeName,
     }));
+  if (college.college_name !== collegeName) {
+    await college.update({ college_name: collegeName });
+  }
 
   const departmentName = "Department of Computer Science";
   const department =

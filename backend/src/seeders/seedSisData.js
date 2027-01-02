@@ -59,14 +59,17 @@ const seedSisData = async () => {
     },
   });
 
-  await College.findOrCreate({
+  const [cci] = await College.findOrCreate({
     where: { college_id: "CCI" },
     defaults: {
       college_id: "CCI",
       college_code: "CCI",
-      college_name: "College of Computing and Informatics",
+      college_name: "College of Electrical and Computer Engineering",
     },
   });
+  if (cci.college_name !== "College of Electrical and Computer Engineering") {
+    await cci.update({ college_name: "College of Electrical and Computer Engineering" });
+  }
 
   const [eceDept] = await Department.findOrCreate({
     where: { department_id: "ECE" },

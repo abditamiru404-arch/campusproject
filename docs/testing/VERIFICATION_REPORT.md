@@ -3,9 +3,9 @@
 Checked on 2027-01-02 against the local MySQL development database, backend,
 and Vite frontend.
 
-The full verification set was rerun after commit `d7ceed5`; the account seed,
-actor logins, GET route sweep, backend tests, and frontend verification all
-returned the results recorded below again.
+The full verification set was rerun on 2027-01-02 after the college rename;
+the account seed, actor logins, GET route sweep, backend tests, and frontend
+verification all returned the results recorded below again.
 
 ## Account seed
 
@@ -13,6 +13,9 @@ returned the results recorded below again.
   accounts and did not recreate the old generic `registrar` account.
 - The app registrar table now has two seeded accounts: `centralregistrar`
   (`CENTRAL`) and `collegeregistrar` (`COLLEGE`).
+- Both seeded college rows now display `College of Electrical and Computer
+  Engineering`; the existing college IDs and codes were preserved. The
+  `/api/colleges` response returns the new name.
 - Logged in through the frontend proxy as all seven documented actors with the
   development seed password; all seven logins returned HTTP 200.
 

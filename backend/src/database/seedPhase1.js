@@ -59,12 +59,21 @@ export const seedPhase1 = async ({ sync = true } = {}) => {
       where: { college_code: "CCI" },
       defaults: {
         college_code: "CCI",
-        college_name: "College of Computing and Informatics",
-        description: "Computing, Software Engineering & Information Systems",
+        college_name: "College of Electrical and Computer Engineering",
+        description: "Electrical and Computer Engineering Programs",
         is_active: true,
       },
       transaction: t,
     });
+    if (cci.college_name !== "College of Electrical and Computer Engineering") {
+      await cci.update(
+        {
+          college_name: "College of Electrical and Computer Engineering",
+          description: "Electrical and Computer Engineering Programs",
+        },
+        { transaction: t }
+      );
+    }
 
     // 3. Departments
     const [eceg] = await Department.findOrCreate({
