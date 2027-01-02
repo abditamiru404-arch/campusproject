@@ -29,7 +29,7 @@ export const LearningMaterial = sequelize.define('LearningMaterial', {
         comment: 'File size in KB'
     },
     subject_id: {
-        type: DataTypes.STRING(20),
+        type: DataTypes.STRING,
         allowNull: false,
         references: {
             model: 'subjects',
@@ -37,10 +37,10 @@ export const LearningMaterial = sequelize.define('LearningMaterial', {
         }
     },
     faculty_id: {
-        type: DataTypes.STRING(20),
+        type: DataTypes.STRING,
         allowNull: false,
         references: {
-            model: 'faculty',
+            model: 'faculties',
             key: 'faculty_id'
         }
     },
@@ -53,7 +53,7 @@ export const LearningMaterial = sequelize.define('LearningMaterial', {
         }
     },
     course_id: {
-        type: DataTypes.STRING(20),
+        type: DataTypes.STRING,
         allowNull: false,
         references: {
             model: 'courses',

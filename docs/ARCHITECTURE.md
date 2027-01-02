@@ -21,7 +21,7 @@ Express API
   └── PDF, upload, and email integrations
                  |
                  v
-Relational database (MySQL in shared deployments; SQLite for local tests)
+Relational database (MySQL-compatible servers for development, tests, and deployments)
 ```
 
 ## Backend
@@ -49,7 +49,7 @@ The main layers are:
 
 ### Database
 
-The project contains both the original `src/model` tree and the newer `src/models` tree used by the SIS services. Migrations live in `src/migrations`. MySQL is the shared/production option; SQLite is supported for local development and isolated tests.
+The project contains both the original `src/model` tree and the newer `src/models` tree used by the SIS services. Migrations live in `src/migrations`. All environments use MySQL-compatible servers; XAMPP MariaDB works for local Windows development.
 
 See [Database Design, Architecture & Normalization](DATABASE.md) for the entity-relationship diagram, 1NF/2NF/3NF normalization breakdown, and table inventory.
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Frontend | React 19, Vite 7, React Router 7, Axios, Tailwind CSS 3 |
 | Backend | Node.js, Express 5, Sequelize 6, Zod |
-| Database | MySQL 8+ for shared deployments; SQLite for local development and tests |
+| Database | MySQL-compatible server for local development, tests, and deployments |
 | Authentication | bcrypt password hashes and JWT in an HttpOnly cookie |
 | Documents and files | PDFKit, jsPDF, html2canvas, and Multer |
 | Email | Nodemailer for password-reset delivery when configured |
@@ -42,9 +42,9 @@ Browser
 - `backend/src/model/`: original models and associations.
 - `backend/src/models/`: newer SIS models used by services and tests.
 - `backend/src/migrations/`: versioned schema migrations.
-- `backend/src/config/db.js`: dialect, connection, SQLite storage, pooling, and optional MySQL TLS configuration.
+- `backend/src/config/db.js`: MySQL connection, pooling, and optional TLS configuration.
 
-MySQL environment settings are documented in `backend/.env.example`. SQLite is selected with `DB_DIALECT=sqlite` and an optional `DB_STORAGE` path.
+MySQL environment settings are documented in `backend/.env.example`. The Windows setup uses XAMPP's MariaDB service; Linux setup steps are in `backend/README.md`.
 
 ## Frontend integration
 
@@ -64,25 +64,13 @@ The frontend stores only non-sensitive profile fields for UI convenience. It rem
 
 ### Backend
 
+Copy the environment template first: PowerShell uses `Copy-Item .env.example .env`; Linux uses `cp .env.example .env`. Create the MySQL database/user as described in `backend/README.md`.
+
 ```bash
 cd backend
 npm install
-cp .env.example .env
-# Edit .env with the desired database and JWT settings.
-```
-
-SQLite development:
-
-```bash
-npm run db:sqlite
-npm run start:sqlite
-```
-
-MySQL:
-
-```bash
-npx sequelize-cli db:migrate
-npm start
+npm run db:setup
+npm run dev
 ```
 
 ### Frontend
@@ -99,13 +87,13 @@ npm run dev
 
 ```bash
 cd backend
-npm run test:sqlite
+npm test
 
 cd ../frontend
 npm test
 npm run verify
 ```
 
-The backend SQLite command uses an isolated test database. The frontend `verify` script includes lint, API/UI route checks, authentication tests, cost-sharing tests, API-error tests, actor tests, render smoke tests, and a production build.
+The backend test runner uses fresh temporary MySQL databases. The frontend `verify` script includes lint, API/UI route checks, authentication tests, cost-sharing tests, API-error tests, actor tests, render smoke tests, and a production build.
 
 Live MySQL and browser checks should be performed in the target deployment environment; mocked controller tests alone do not prove schema, cookie, or browser compatibility.

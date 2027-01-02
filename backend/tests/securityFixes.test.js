@@ -4,11 +4,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
-// Keep this test file independent of a MySQL server. Model methods are mocked
-// below; SQLite is used only to satisfy the application's DB module bootstrap.
+// Model methods are mocked below; no database records are needed in this file.
 process.env.NODE_ENV = "test";
-process.env.DB_DIALECT = "sqlite";
-process.env.DB_STORAGE = ":memory:";
 process.env.JWT_SECRET = process.env.JWT_SECRET || randomBytes(32).toString("hex");
 
 const { sequelize } = await import("../src/config/db.js");

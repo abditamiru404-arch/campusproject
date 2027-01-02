@@ -1,12 +1,10 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 
 process.env.NODE_ENV = "test";
-process.env.DB_DIALECT = "sqlite";
-process.env.DB_STORAGE = ":memory:";
 process.env.JWT_SECRET = randomBytes(32).toString("hex");
 
 const { sequelize } = await import("../src/config/db.js");
@@ -24,6 +22,13 @@ const {
   FeatureFlag,
 } = await import("../src/model/index.js");
 const app = (await import("../app.js")).default;
+let server;
+
+after(async () => {
+  server?.closeAllConnections?.();
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  await sequelize.close();
+});
 
 const tokenFor = (user, role, courseId, profile = {}) =>
   jwt.sign(
@@ -32,22 +37,8 @@ const tokenFor = (user, role, courseId, profile = {}) =>
     { expiresIn: "1h" },
   );
 
-test("notification HTTP dispatch keeps inbox routing and record scope intact", async (t) => {
-  for (const name of [
-    "Role",
-    "User",
-    "College",
-    "Department",
-    "Course",
-    "Faculty",
-    "Admin",
-    "Class",
-    "Student",
-    "Notification",
-    "FeatureFlag",
-  ]) {
-    await (await import("../src/model/index.js"))[name].sync({ force: true });
-  }
+test("notification HTTP dispatch keeps inbox routing and record scope intact", async () => {
+  await sequelize.sync({ force: true });
 
   await Role.bulkCreate([
     { role_id: "ROLE-F", role_name: "Faculty" },
@@ -164,13 +155,8 @@ test("notification HTTP dispatch keeps inbox routing and record scope intact", a
     },
   ]);
 
-  const server = app.listen(0, "127.0.0.1");
+  server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(async () => {
-    server.closeAllConnections?.();
-    await new Promise((resolve) => server.close(resolve));
-    await sequelize.close();
-  });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const request = async (path, { method = "GET", token, body } = {}) => {
     const response = await fetch(`${baseUrl}${path}`, {

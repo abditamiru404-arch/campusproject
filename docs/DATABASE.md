@@ -6,8 +6,8 @@
 
 The Haramaya University Student Information System (SIS) uses a relational database managed through **Sequelize ORM**:
 
-- **Shared / Production**: MySQL 8+ with versioned schema migrations in `backend/src/migrations/`.
-- **Local Development & Testing**: SQLite (`backend/dev.sqlite` and isolated test databases) initialized via `backend/src/database/initDevDb.js` and seeded via `backend/src/database/seedPhase1.js`.
+- **Development, Testing, and Deployments**: MySQL-compatible servers, including MariaDB supplied by XAMPP, configured through `backend/.env`.
+- **Schema and Development Data**: `backend/src/database/initDevDb.js` creates missing tables and seeds development actors and SIS records.
 
 The codebase maintains:
 - `backend/src/model/` — Core and extended ERP/SIS Sequelize models (40+ model files).
@@ -100,12 +100,14 @@ The schema is structured to satisfy First, Second, and Third Normal Forms so ins
 From `backend/`:
 
 ```bash
-# Initialize local SQLite schema + seed Phase 1 demo data and test accounts
-npm run db:sqlite
+# Create missing MySQL tables and seed development actors and sample data
+npm run db:setup
 
-# Force-reset local SQLite database (disposable dev DB only)
-npm run db:sqlite:reset
+# Force-reset the configured development database (destructive)
+npm run db:reset:dev
 
-# Apply Sequelize migrations to MySQL (requires configured backend/.env)
-npx sequelize-cli db:migrate
+# Run backend tests against temporary MySQL databases
+npm test
 ```
+
+Windows/XAMPP setup and database-user permissions are documented in [the backend guide](../backend/README.md).

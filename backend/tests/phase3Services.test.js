@@ -18,8 +18,7 @@ import { getAcademicHierarchy } from "../src/services/hierarchyQueryService.js";
 import { requireActiveTermForWrite } from "../src/middleware/termLockMiddleware.js";
 import { ensureSeededDb } from "./helpers/testDb.js";
 
-// On SQLite (CI / local dev without MySQL) the 3NF demo dataset has to be
-// created before these tests can read it. No-op against MySQL.
+// Each test file gets a clean MySQL database; seed the 3NF fixture data once.
 before(async () => {
   await ensureSeededDb();
 });

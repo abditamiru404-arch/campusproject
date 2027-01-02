@@ -2,8 +2,6 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.NODE_ENV = "test";
-process.env.DB_DIALECT = "sqlite";
-process.env.DB_STORAGE = ":memory:";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "notification-regression-secret";
 
 const { sequelize } = await import("../src/config/db.js");

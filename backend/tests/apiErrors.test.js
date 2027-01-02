@@ -78,7 +78,7 @@ test("redact hides credentials and truncates long text", () => {
 
 test("looksTechnical flags driver, SQL, stack and path noise", () => {
   [
-    "SQLITE_ERROR: no such column: phone",
+    "ER_BAD_FIELD_ERROR: Unknown column 'phone' in field list",
     "ER_DUP_ENTRY: Duplicate entry 'CS-2025' for key 'PRIMARY'",
     "SequelizeForeignKeyConstraintError: ...",
     "    at Object.<anonymous> (/home/user/campusproject/backend/app.js:1:1)",
@@ -98,7 +98,7 @@ test("classifyTechnicalMessage maps duplicate, foreign key and connection errors
     status: 409,
   });
   assert.equal(
-    classifyTechnicalMessage("SQLITE_CONSTRAINT: FOREIGN KEY constraint failed").code,
+    classifyTechnicalMessage("ER_NO_REFERENCED_ROW: FOREIGN KEY constraint failed").code,
     "RELATED_RECORD",
   );
   assert.equal(
@@ -115,7 +115,7 @@ test("sanitizeBody replaces a raw 500 message and keeps a correlation id", () =>
   const res = mockRes(500);
   const body = sanitizeBody(req, res, {
     success: false,
-    message: "SQLITE_ERROR: no such column: phone",
+    message: "ER_BAD_FIELD_ERROR: Unknown column 'phone' in field list",
     stack: "at handler (/home/user/campusproject/backend/src/controllers/x.js:10:2)",
   });
 
@@ -124,7 +124,7 @@ test("sanitizeBody replaces a raw 500 message and keeps a correlation id", () =>
   assert.equal(body.code, "INTERNAL_ERROR");
   assert.equal(body.requestId, "req-test-123456");
   assert.equal(body.stack, undefined);
-  assert.doesNotMatch(JSON.stringify(body), /SQLITE|home\/user|\.js:\d+/);
+  assert.doesNotMatch(JSON.stringify(body), /ER_[A-Z_]+|home\/user|\.js:\d+/);
 });
 
 test("sanitizeBody keeps a domain 4xx message untouched", () => {
@@ -167,7 +167,7 @@ test("sanitizeBody strips technical entries from errors and details", () => {
     message: "Please review the highlighted fields and correct the information.",
     errors: [
       { field: "tuition_cost", message: "Must be a non-negative amount" },
-      { field: "x", message: "SQLITE_ERROR: no such column: tuition" },
+      { field: "x", message: "ER_BAD_FIELD_ERROR: Unknown column 'tuition'" },
     ],
     details: [{ field: "y", message: "SequelizeValidationError: bad" }],
   });

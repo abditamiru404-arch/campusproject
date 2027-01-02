@@ -9,7 +9,7 @@ export const Subject = sequelize.define("Subject",{
     },
     subject_id:{
         type:DataTypes.STRING,
-        unique:false,
+        unique:true,
         allowNull:false
     },
    /* faculty_id:{

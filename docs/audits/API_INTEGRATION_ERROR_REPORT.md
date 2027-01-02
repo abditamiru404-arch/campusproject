@@ -5,6 +5,8 @@
 **Date:** 2026-12-28
 **Scope:** improve the existing Ethiopian public university SIS frontend↔backend integration and error handling. No rewrite, no new dependencies, no business-rule changes.
 
+> Historical snapshot. Current database setup and backend test commands are MySQL-only; use the current [backend guide](../../backend/README.md) for present-day instructions.
+
 ---
 
 ## 1. Architecture reviewed
@@ -18,7 +20,7 @@
 | Shared UI state | `src/hooks/useAsyncData.js` (loading / error / reload), `src/ui/common/States.jsx` (Loading / Empty / Error), `context/ToastContext.jsx`, `context/ConfirmContext.jsx` | yes |
 | Backend app | Express 5, `backend/app.js`: helmet → compression → morgan → CORS allowlist → `express.json` → cookie-parser → responseTimeLogger → request id → error-body sanitiser → 39 mounted routers → 404 → terminal error handler | yes |
 | Backend auth | `src/middleware/authMiddleware.js` (cookie **or** `Bearer`), `scopeMiddleware.js` (college / department / instructor / term scope), `authorizeRoles()` | yes |
-| Backend data | Sequelize against MySQL in production, SQLite locally/tests (`DB_DIALECT=sqlite`); two model trees (`src/models` 3NF and legacy `src/model`) both in use | yes |
+| Backend data | Sequelize; two model trees (`src/models` 3NF and legacy `src/model`) both in use; local database setup has since changed | yes |
 | Backend validation | `src/middleware/validate.js` (Zod: `validateBody/Query/Params`) used by cost-sharing, departments, semesters and others; many older controllers validate inline | yes |
 
 Measurement tooling added during the audit:
@@ -190,7 +192,7 @@ No file was rewritten wholesale; diffs are the mechanical mapper swap plus the t
 
 ## 12. Tests added
 
-**Backend — `tests/apiErrors.test.js` (19 tests, `node:test`):** request-id reuse/generation and header echo; `redact()`; technical-text detection; duplicate/FK/connection classification; 5xx masking (message, stack, no `SQLITE`/path text); 4xx domain message preserved; technical 4xx mapped; technical `errors[]`/`details[]` entries stripped; terse 401/403 widened; non-object bodies untouched; `res.json` wrapping for a legacy handler; Sequelize mapping table (unique/FK/connection); `SequelizeValidationError` → `errors[]`; unknown exception leaks nothing; malformed JSON → 400; 404 shape; validation envelope (`errors` + `details`, headline, field list); `humanizeField` / `humanizeValidationMessage`.
+**Backend — `tests/apiErrors.test.js` (19 tests, `node:test`):** request-id reuse/generation and header echo; `redact()`; technical-text detection; duplicate/FK/connection classification; 5xx masking (message, stack, no driver-specific/path text); 4xx domain message preserved; technical 4xx mapped; technical `errors[]`/`details[]` entries stripped; terse 401/403 widened; non-object bodies untouched; `res.json` wrapping for a legacy handler; Sequelize mapping table (unique/FK/connection); `SequelizeValidationError` → `errors[]`; unknown exception leaks nothing; malformed JSON → 400; 404 shape; validation envelope (`errors` + `details`, headline, field list); `humanizeField` / `humanizeValidationMessage`.
 
 **Frontend — `scripts/test-api-errors.mjs` (21 checks):** network, offline, timeout, cancellation; 401 (both a bare status and a backend sentence); 403; 404; 409 duplicate; 422 term lock; 429; 5xx with SQL/stack + reference id; 5xx with a known `code`; HTML gateway page; validation `errors[]`; legacy `details[]`; technical field messages dropped; `isUserFacingMessage`; unknown-shape fallback; `COST_SHARING_HOLD` message; and a rendered `ErrorState` that must show the mapped sentence and must not show `Sequelize`.
 
@@ -200,13 +202,13 @@ No file was rewritten wholesale; diffs are the mechanical mapper swap plus the t
 
 | Command | Result |
 |---|---|
-| `cd backend && npm run test:sqlite` | **51 tests, 50 pass, 1 fail** |
+| Legacy backend test run (local harness at audit time) | **51 tests, 50 pass, 1 fail** |
 | `cd frontend && npm run verify` | lint **0 errors / 35 warnings**; `audit:routes` 93 paths / 83 lazy / 84 pages; `test:cost-sharing` **20/20**; `test:api-errors` **21/21**; `smoke` **84/84 pages render**; `build` ✓ (~9 s) |
 | `node scripts/audit-api.mjs` | 154 frontend calls vs 247 backend routes — **0 unresolved** |
 
 **The honest failure:** `tests/phase3Services.test.js › Phase 3 enrollStudentInSection enforces prerequisite and duplicate checks` — returns `STUDENT_NOT_FOUND/404` instead of `PREREQUISITE_MISSING/422`. This is the **pre-existing** legacy `src/model` service failure recorded before this task (it also failed at 32/33 in the previous round); it is unrelated to the changes here and was not masked or skipped.
 
-**Manual / live checks** (backend `:5000` + Vite `:5173`, SQLite):
+**Manual / live checks** (backend `:5000` + Vite `:5173`):
 
 | Check | Result |
 |---|---|

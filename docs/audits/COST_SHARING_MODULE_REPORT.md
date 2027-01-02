@@ -4,8 +4,10 @@ Branch: `arena/d66b07db-campusproject`
 Scope: frontend module added to the existing SIS, plus two backend corrections required
 for the module to work at all (both inside the cost-sharing service).
 
-Everything below was checked against the running API on SQLite with the demo data
-seeded by `npm run db:sqlite:reset`. Nothing in this module is mock data: every
+> Historical snapshot. Current database setup and backend test commands are MySQL-only; use the current [backend guide](../../backend/README.md) for present-day instructions.
+
+Everything below was checked against the running API with demo data seeded by the
+local development bootstrap in use at the time of this report. Nothing in this module is mock data: every
 figure comes from `/api/cost-sharing/...`.
 
 ---

@@ -56,17 +56,15 @@ const SAFE_MESSAGES = new Set([
 export const classifyTechnicalMessage = (message) => {
   const text = String(message || "");
 
-  if (/duplicate entry|unique constraint|SQLITE_CONSTRAINT.*unique|ER_DUP_ENTRY/i.test(text)) {
+  if (/duplicate entry|unique constraint|ER_DUP_ENTRY/i.test(text)) {
     return { message: SAFE_DUPLICATE, code: "DUPLICATE_RECORD", status: 409 };
   }
   if (
-    /foreign key constraint|ER_NO_REFERENCED_ROW|ER_ROW_IS_REFERENCED|SQLITE_CONSTRAINT.*foreign/i.test(
-      text,
-    )
+    /foreign key constraint|ER_NO_REFERENCED_ROW|ER_ROW_IS_REFERENCED/i.test(text)
   ) {
     return { message: SAFE_RELATED_RECORD, code: "RELATED_RECORD", status: 409 };
   }
-  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|SQLITE_CANTOPEN|SequelizeConnection/i.test(text)) {
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|SequelizeConnection/i.test(text)) {
     return { message: SAFE_DATABASE_UNAVAILABLE, code: "SERVICE_UNAVAILABLE", status: 503 };
   }
   if (/no such table|no such column|Unknown column|doesn't exist/i.test(text)) {

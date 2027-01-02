@@ -137,13 +137,13 @@ await test("5xx never shows a database or stack message", () => {
     status: 500,
     data: {
       success: false,
-      message: "SQLITE_ERROR: no such column: phone",
+      message: "ER_BAD_FIELD_ERROR: Unknown column 'phone' in field list",
       stack: "at handler (/home/user/campusproject/backend/src/controllers/x.js:10:2)",
     },
     headers: { "x-request-id": "req-abc-123456" },
   });
   const message = getApiErrorMessage(error);
-  assert.doesNotMatch(message, /SQLITE|home\/user|\.js:/);
+  assert.doesNotMatch(message, /ER_[A-Z_]+|home\/user|\.js:/);
   assert.match(message, /could not complete the request/i);
   assert.match(message, /Reference: req-abc-123456/);
 });
@@ -199,7 +199,7 @@ await test("technical field messages are dropped instead of rendered", () => {
     status: 400,
     data: {
       errors: [
-        { field: "x", message: "SQLITE_ERROR: no such column: tuition" },
+        { field: "x", message: "ER_BAD_FIELD_ERROR: Unknown column 'tuition'" },
         { field: "y", message: "Tuition is required." },
       ],
     },

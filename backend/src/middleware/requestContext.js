@@ -68,7 +68,7 @@ export const logFailure = (req, res, { status, detail, code, type } = {}) => {
 /** True when a message contains driver, SQL, stack or filesystem detail. */
 export const looksTechnical = (message) =>
   typeof message === "string" &&
-  /(SQLITE_|ER_[A-Z_]{2,}|Sequelize|SQLSTATE|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|node_modules|no such (table|column)|Unknown column|foreign key constraint|duplicate entry|at Object\.|at async |module:\/\/|\/home\/|\/src\/|\.js:\d+)/i.test(
+  /(ER_[A-Z_]{2,}|Sequelize|SQLSTATE|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|node_modules|no such (table|column)|Unknown column|foreign key constraint|duplicate entry|at Object\.|at async |module:\/\/|\/home\/|\/src\/|\.js:\d+)/i.test(
     message,
   );
 

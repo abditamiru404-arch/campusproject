@@ -2,8 +2,6 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.NODE_ENV = "test";
-process.env.DB_DIALECT = "sqlite";
-process.env.DB_STORAGE = ":memory:";
 
 const { sequelize } = await import("../src/config/db.js");
 const { FeatureFlag } = await import("../src/model/FeatureFlag.js");
@@ -32,7 +30,7 @@ const mockRes = () => ({
 
 test("feature guard fails closed when the flag store is unavailable", async (t) => {
   t.mock.method(FeatureFlag, "findByPk", async () => {
-    throw new Error("SQLITE_ERROR: no such table: featureflags");
+    throw new Error("ER_NO_SUCH_TABLE: featureflags");
   });
   const res = mockRes();
   let nextCalled = false;
@@ -44,7 +42,7 @@ test("feature guard fails closed when the flag store is unavailable", async (t) 
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.code, "FEATURE_UNAVAILABLE");
-  assert.ok(!JSON.stringify(res.body).includes("SQLITE_ERROR"));
+  assert.ok(!JSON.stringify(res.body).includes("ER_NO_SUCH_TABLE"));
 });
 
 test("feature guard keeps disabled flags closed", async (t) => {

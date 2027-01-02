@@ -27,19 +27,19 @@ The backend remains the authority for authentication and authorization. Frontend
 college_ERP_system/
 ├── backend/
 │   ├── app.js                     Express 5 entry point, middleware pipeline, route mounting
-│   ├── package.json               Backend scripts (start, dev, db:sqlite, test, test:sqlite)
-│   ├── .env.example               Backend environment template (MySQL/SQLite, JWT, CORS, SMTP)
+│   ├── package.json               Backend scripts (start, dev, db:setup, test)
+│   ├── .env.example               Backend MySQL environment template (JWT, CORS, SMTP)
 │   ├── src/
 │   │   ├── config/                Sequelize CLI config (config.cjs) and DB connector (db.js)
 │   │   ├── controllers/           39 domain & workflow controllers
-│   │   ├── database/              SQLite dev initializer (initDevDb.js) & 3NF seeder (seedPhase1.js)
+│   │   ├── database/              MySQL dev initializer (initDevDb.js) & 3NF seeder (seedPhase1.js)
 │   │   ├── middleware/            Auth, role/scope guards, term lock, validation, error sanitizer
 │   │   ├── migrations/            40 versioned Sequelize migrations (ERP + 3NF SIS + cost sharing)
 │   │   ├── model/                 42 core & extended Sequelize models + associations
 │   │   ├── models/                16 modular 3NF SIS models
 │   │   ├── routes/                37 Express REST route modules
 │   │   └── services/              11 reusable domain services (enrollment, teaching, fees, etc.)
-│   └── tests/                     Backend & SQLite integration/security test suites
+│   └── tests/                     Backend integration/security test suites using MySQL
 ├── frontend/
 │   ├── index.html                 SPA HTML entry
 │   ├── vite.config.js             Vite config, dev API proxy, chunking, preview host rules
@@ -70,32 +70,22 @@ college_ERP_system/
 
 - Node.js 20.19+ or 22.12+ (required by the current Vite toolchain)
 - npm
-- MySQL 8+ for a shared/production database, or SQLite for local development
+- MySQL-compatible server for development and deployment (XAMPP MariaDB works on Windows)
 
 ## Backend quick start
 
 ```bash
 cd backend
 npm install
-cp .env.example .env
 ```
 
-Edit `backend/.env` with the database, JWT, and optional email settings. Never commit the real `.env` file.
+Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or `cp .env.example .env` on Linux). Start MySQL or XAMPP MariaDB and set the database, JWT, and optional email settings. Never commit the real `.env` file.
 
-For local SQLite development:
-
-```bash
-npm run db:sqlite
-npm run start:sqlite
-```
-
-The SQLite seeder creates the schema and development accounts. Use a disposable database for testing; do not run the force-reset command against shared data.
-
-For MySQL, create the database and run the migrations with the Sequelize CLI, then start the API:
+Create the MySQL database and user using the [backend setup guide](backend/README.md), then seed development actors and start the API:
 
 ```bash
-npx sequelize-cli db:migrate
-npm start
+npm run db:setup
+npm run dev
 ```
 
 The API listens on `PORT` (default `5000`) and binds to `0.0.0.0`.
@@ -120,7 +110,7 @@ Open `http://localhost:5173`. For a same-origin production deployment, serve the
 
 ```bash
 cd backend
-npm run test:sqlite
+npm test
 
 cd ../frontend
 npm test

@@ -18,8 +18,8 @@ import {
   TermAcademicSummary,
 } from "../models/index.js";
 
-export const seedPhase1 = async () => {
-  await sequelize.sync();
+export const seedPhase1 = async ({ sync = true } = {}) => {
+  if (sync) await sequelize.sync();
 
   const passwordHash = await bcrypt.hash("Password@123", 10);
 

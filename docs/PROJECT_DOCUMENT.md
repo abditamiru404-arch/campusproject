@@ -50,7 +50,7 @@ The final project includes:
 
 - Backend model, migration, controller, middleware, and service layers.
 - Frontend role-based pages and shared UI components.
-- Backend SQLite regression tests and frontend authentication/API/actor checks.
+- Backend MySQL regression tests and frontend authentication/API/actor checks.
 - Route auditing, render smoke tests, linting, and production builds.
 - Seeded development accounts for local evaluation; see [Test accounts](testing/TEST_ACCOUNTS.md).
 

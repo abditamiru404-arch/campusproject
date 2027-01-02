@@ -29,7 +29,7 @@ npm run verify
 
 The verification script includes lint, route auditing, authentication/cost-sharing/API-error/actor tests, render smoke tests, and a production build.
 
-Current checks should be interpreted alongside the backend SQLite suite and live deployment testing. A render smoke test does not replace browser interaction testing or a live MySQL integration test.
+Current checks should be interpreted alongside the backend MySQL suite and live deployment testing. A render smoke test does not replace browser interaction testing or a live database integration test.
 
 ## Known non-blocking warnings
 

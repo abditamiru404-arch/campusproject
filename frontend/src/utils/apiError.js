@@ -2,7 +2,7 @@
 
 /** Text that is internal plumbing, not a sentence for a user. */
 const TECHNICAL_PATTERN =
-  /(SQLITE_|ER_[A-Z_]{2,}|Sequelize|SQLSTATE|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|node_modules|no such (table|column)|Unknown column|foreign key constraint|duplicate entry|undefined is not|Cannot read propert|at Object\.|at async |module:\/\/|\/home\/|\/src\/|\.js:\d+|<html|<!doctype)/i;
+  /(ER_[A-Z_]{2,}|Sequelize|SQLSTATE|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|node_modules|no such (table|column)|Unknown column|foreign key constraint|duplicate entry|undefined is not|Cannot read propert|at Object\.|at async |module:\/\/|\/home\/|\/src\/|\.js:\d+|<html|<!doctype)/i;
 
 /** Messages keyed by the backend `code` — more precise than the status alone. */
 const CODE_MESSAGES = {

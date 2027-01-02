@@ -1,12 +1,11 @@
 /**
- * Development database bootstrap for SQLite (no MySQL server required).
+ * Development database bootstrap for MySQL.
  *
- *   npm run db:sqlite            # create missing tables, keep existing data
- *   npm run db:sqlite -- --force # drop and recreate everything, then reseed
+ *   npm run db:setup              # create missing tables and seed demo actors
+ *   npm run db:setup -- --force   # drop and recreate everything, then reseed
  *
  * Why a dedicated script instead of `sequelize.sync()` inside `app.js`:
- *   • SQLite has no equivalent of `database/College_ERP_System.sql`, so the
- *     schema has to be generated from the Sequelize models. Both model trees
+ *   • The schema is generated from the Sequelize models. Both model trees
  *     must be registered — the routes use `src/model`, while a few services and
  *     `seedPhase1.js` use `src/models` — and their table names do not collide.
  *   • syncing on every boot would silently rewrite a developer's data.
@@ -30,6 +29,7 @@
  * gains the new actors without losing data.
  */
 import bcrypt from "bcrypt";
+import { DataTypes, Op, QueryTypes } from "sequelize";
 import { sequelize, dbInfo } from "../config/db.js";
 import { seedPhase1 } from "./seedPhase1.js";
 import {
@@ -72,43 +72,80 @@ const DEMO_ROLE_IDS = {
 const seed = async () => {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  const college = await College.findOrCreate({
-    where: { college_id: "COL001" },
-    defaults: {
+  const collegeName = "College of Computing and Informatics";
+  const college =
+    (await College.findOne({
+      where: {
+        [Op.or]: [
+          { college_id: "COL001" },
+          { college_code: "CICT" },
+          { college_name: collegeName },
+        ],
+      },
+    })) ||
+    (await College.create({
       college_id: "COL001",
       college_code: "CICT",
-      college_name: "College of Computing and Informatics",
-    },
-  }).then(([row]) => row);
+      college_name: collegeName,
+    }));
 
-  const department = await Department.findOrCreate({
-    where: { department_id: "DEP001" },
-    defaults: {
+  const departmentName = "Department of Computer Science";
+  const department =
+    (await Department.findOne({
+      where: {
+        [Op.or]: [
+          { department_id: "DEP001" },
+          { college_id: college.college_id, department_name: departmentName },
+        ],
+      },
+    })) ||
+    (await Department.create({
       department_id: "DEP001",
       department_code: "CS",
       college_id: college.college_id,
-      department_name: "Department of Computer Science",
-    },
-  }).then(([row]) => row);
+      department_name: departmentName,
+    }));
 
   // Admin/Faculty/Student.course_id is a foreign key to `courses.course_id`
   // (not to `departments`), so a course row has to exist before any profile.
-  const course = await Course.findOrCreate({
-    where: { course_id: "CRS001" },
-    defaults: {
+  const courseName = "BSc in Computer Science";
+  const course =
+    (await Course.findOne({
+      where: {
+        [Op.or]: [
+          { course_id: "CRS001" },
+          { department_id: department.department_id, course_name: courseName },
+        ],
+      },
+    })) ||
+    (await Course.create({
       course_id: "CRS001",
       department_id: department.department_id,
-      course_name: "BSc in Computer Science",
+      course_name: courseName,
       duration: "4",
-    },
-  }).then(([row]) => row);
+    }));
 
   const roles = {};
+  const roleColumns = await sequelize.getQueryInterface().describeTable(Role.getTableName());
   for (const [roleName, roleId] of Object.entries(DEMO_ROLE_IDS)) {
-    const [role] = await Role.findOrCreate({
-      where: { role_id: roleId },
-      defaults: { role_id: roleId, role_name: roleName },
+    let role = await Role.findOne({
+      where: { [Op.or]: [{ role_id: roleId }, { role_name: roleName }] },
     });
+    if (!role) {
+      if (roleColumns.id) {
+        const [{ nextId }] = await sequelize.query(
+          "SELECT COALESCE(MAX(id), 0) + 1 AS nextId FROM roles",
+          { type: QueryTypes.SELECT }
+        );
+        await sequelize.query(
+          "INSERT INTO roles (id, role_id, role_name, createdAt, updatedAt) VALUES (:id, :roleId, :roleName, NOW(), NOW())",
+          { replacements: { id: nextId, roleId, roleName } }
+        );
+        role = await Role.findOne({ where: { role_id: roleId } });
+      } else {
+        role = await Role.create({ role_id: roleId, role_name: roleName });
+      }
+    }
     roles[roleName] = role;
   }
 
@@ -169,7 +206,7 @@ const seed = async () => {
       // The model rejects a university-wide registrar bound to one college.
       college_id: null,
       full_name: "Central Registrar",
-      email: "central.registrar@haramaya.edu.et",
+      email: "central.registrar.dev@local.test",
       phone: "+251911000005",
     },
   });
@@ -263,38 +300,88 @@ const seed = async () => {
   console.log("See docs/testing/TEST_ACCOUNTS.md for what each actor can reach.");
 };
 
-const run = async () => {
-  if (!dbInfo.isSqlite && !process.argv.includes("--allow-non-sqlite")) {
-    console.error(
-      "Refusing to run: DB_DIALECT is %s. This script recreates the schema and is meant for\n" +
-        "SQLite development databases. Set DB_DIALECT=sqlite (see backend/.env.example), or pass\n" +
-        "--allow-non-sqlite if you really mean it.",
-      dbInfo.dialect
-    );
-    process.exit(1);
-  }
+const ensureCompatibleColumns = async () => {
+  const queryInterface = sequelize.getQueryInterface();
+  const additions = [
+    ["students", "phone", { type: DataTypes.STRING, allowNull: true }],
+    ["students", "address", { type: DataTypes.STRING, allowNull: true }],
+    ["students", "current_semester", { type: DataTypes.STRING, allowNull: true }],
+    [
+      "results",
+      "createdAt",
+      {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: sequelize.literal("CURRENT_TIMESTAMP"),
+      },
+    ],
+    [
+      "results",
+      "updatedAt",
+      {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: sequelize.literal("CURRENT_TIMESTAMP"),
+      },
+    ],
+  ];
 
+  for (const [table, column, definition] of additions) {
+    const columns = await queryInterface.describeTable(table);
+    if (!columns[column]) {
+      console.log(`Adding missing compatible column ${table}.${column}…`);
+      await queryInterface.addColumn(table, column, definition);
+    }
+  }
+};
+
+const run = async () => {
   try {
     await sequelize.authenticate();
-    const models = Object.keys(sequelize.models).length;
-    console.log(`Syncing ${models} models${force ? " (force: tables recreated)" : ""}…`);
-    await sequelize.sync(force ? { force: true } : {});
+    const models = Object.values(sequelize.models);
+    if (force) {
+      console.log(`Recreating ${models.length} model tables (force)…`);
+      await sequelize.sync({ force: true });
+    } else {
+      const existingTables = new Set(
+        (await sequelize.getQueryInterface().showAllTables()).map((table) =>
+          String(typeof table === "string" ? table : table.tableName || table.table_name).toLowerCase()
+        )
+      );
+      const missingModels = models.filter((model) => {
+        const table = model.getTableName();
+        const tableName = String(typeof table === "string" ? table : table.tableName).toLowerCase();
+        return !existingTables.has(tableName);
+      });
+
+      if (existingTables.size === 0) {
+        console.log(`Creating schema for ${models.length} models…`);
+        await sequelize.sync();
+      } else if (missingModels.length > 0) {
+        console.log(`Creating ${missingModels.length} missing model table(s)…`);
+        for (const model of missingModels) await model.sync();
+      } else {
+        console.log("All model tables already exist; leaving existing schema and data unchanged.");
+      }
+    }
     console.log("Schema ready.");
+    await ensureCompatibleColumns();
     await seed();
 
     // The 3NF model tree (`src/models`) has its own richer demo dataset, used by
     // the phase-1..3 service tests and by the newer dashboards.
     if (!skipPhase1) {
       console.log("\nSeeding the 3NF demo dataset (seedPhase1)…");
-      await seedPhase1();
+      await seedPhase1({ sync: false });
     }
-    console.log(`\nSQLite database ready at ${dbInfo.storage}`);
+    console.log(`\nMySQL database ready: ${dbInfo.database} at ${dbInfo.host}`);
   } catch (error) {
     console.error("\nDatabase initialisation failed:", error.message);
+    console.error(error);
     if (/FOREIGN KEY/i.test(error.message)) {
       console.error(
-        "This is usually a circular foreign-key between legacy models. Re-run with\n" +
-          "`--force` after removing dev.sqlite, or set DB_SQLITE_FORCE_FK=0 to skip constraints."
+        "A foreign-key constraint blocked schema creation. Check that the configured MySQL user\n" +
+        "can create tables and that the database is empty or compatible with these models."
       );
     }
     process.exitCode = 1;

@@ -1,6 +1,6 @@
 # Development Test Accounts
 
-The SQLite development seeder in `backend/src/database/initDevDb.js` creates one account for each evaluable actor. These are development credentials only; do not use them in a shared or production environment.
+The MySQL development seeder in `backend/src/database/initDevDb.js` creates one account for each evaluable actor. These are development credentials only; do not use them in a shared or production environment.
 
 Unless `DEV_SEED_PASSWORD` is overridden, every account uses:
 
@@ -19,24 +19,24 @@ Password@123
 | `student` | `Student` | `/student/dashboard` | Self-service academic workflows |
 | `finance` | `FinanceOfficer` | `/finance/dashboard` | Cost-sharing agreements and clearance |
 
-## Create the development database
+## Create and seed the MySQL development database
 
 From `backend/`:
 
 ```bash
-npm run db:sqlite
+npm run db:setup
 ```
 
-To recreate only a disposable SQLite database:
+This creates any missing tables and seeds the eight actor accounts plus sample SIS data. It can be rerun without dropping existing tables. To recreate a disposable development schema:
 
 ```bash
-npm run db:sqlite:reset
+npm run db:reset:dev
 ```
 
-To add the base development accounts without the optional 3NF demo dataset:
+To seed the base actor accounts without the optional 3NF demo dataset:
 
 ```bash
-npm run db:sqlite -- --skip-phase1
+npm run db:setup -- --skip-phase1
 ```
 
 The seeder uses `findOrCreate` for its rows. Re-running it does not intentionally overwrite existing records.
@@ -47,7 +47,7 @@ Terminal 1:
 
 ```bash
 cd backend
-DB_DIALECT=sqlite npm run start:sqlite
+npm run dev
 ```
 
 Terminal 2:
@@ -72,7 +72,7 @@ Open `http://localhost:5173/LoginPage` and sign in with one of the development a
 
 ```bash
 cd backend
-npm run test:sqlite
+npm test
 
 cd ../frontend
 npm test
@@ -81,4 +81,4 @@ npm run verify
 
 The frontend actor test checks role-to-route and panel-guard consistency. The backend security tests cover cookie authentication, scope boundaries, receipt/material authorization, GPA handling, and related regressions.
 
-Live MySQL and real-browser checks should be repeated in the target deployment environment; the SQLite and mocked tests are not a substitute for those checks.
+The automated backend suite uses fresh temporary MySQL databases. The development app and seeded accounts use MySQL-compatible servers, including XAMPP MariaDB on Windows.

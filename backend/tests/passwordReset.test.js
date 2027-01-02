@@ -8,8 +8,7 @@
  *     all hold, otherwise the 6-digit OTP can be brute-forced within its
  *     10-minute validity window.
  *
- * These exercise the pure security logic directly (no database, no email), so
- * they run without the native sqlite3 binding.
+ * These exercise the pure security logic directly (no database or email).
  */
 import test from "node:test";
 import assert from "node:assert/strict";

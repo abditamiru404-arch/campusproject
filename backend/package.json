@@ -6,12 +6,10 @@
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
-    "test": "node --test tests/*.test.js",
-    "db:sqlite": "DB_DIALECT=sqlite node src/database/initDevDb.js",
-    "db:sqlite:reset": "DB_DIALECT=sqlite node src/database/initDevDb.js --force",
-    "dev:sqlite": "DB_DIALECT=sqlite nodemon app.js",
-    "start:sqlite": "DB_DIALECT=sqlite node app.js",
-    "test:sqlite": "DB_DIALECT=sqlite DB_STORAGE=./tests/.tmp/test.sqlite DB_SQLITE_RESET=1 node --test tests/*.test.js"
+    "test": "node scripts/testMySql.js",
+    "db:setup": "node src/database/initDevDb.js",
+    "db:reset:dev": "node src/database/initDevDb.js --force",
+    "test:mysql": "node scripts/testMySql.js"
   },
   "keywords": [],
   "author": "",
@@ -40,8 +38,7 @@
     "eslint": "^9.38.0",
     "nodemon": "^3.1.10",
     "prettier": "^3.6.2",
-    "sequelize-cli": "^6.6.3",
-    "sqlite3": "^5.1.7"
+    "sequelize-cli": "^6.6.3"
   },
   "type": "module"
 }

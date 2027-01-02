@@ -10,7 +10,7 @@ export const Event  = sequelize.define(
       },
 
       course_id: {
-        type: DataTypes.INTEGER,
+        type: DataTypes.STRING,
         allowNull: false,
       },
 

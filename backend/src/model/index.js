@@ -348,8 +348,8 @@ Subject.hasMany(SubjectResult, { foreignKey: 'subject_id', sourceKey: 'subject_i
 
 //subject to class
 SessionPlanning.belongsTo(Subject, {
-    foreignKey: "subject_id",   // IMPORTANT
-    
+    foreignKey: "subject_id",
+    targetKey: "subject_id",
 });
 
 SessionPlanning.belongsTo(Class, {
@@ -373,7 +373,7 @@ Student.hasMany(SubjectResult, {
 // ("CRS001"), not `courses.id`. The production schema declares the FK against
 // `courses.course_id` (`CONSTRAINT admins_ibfk_2 ...`). Without the explicit
 // targetKey Sequelize joins on `courses.id`, so `include: Course` silently
-// returned null and a synced schema (SQLite, tests) created the wrong constraint.
+// returned null and a model-generated schema created the wrong constraint.
 Admin.belongsTo(Course, {
   foreignKey: "course_id",
   targetKey: "course_id"
