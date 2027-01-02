@@ -18,7 +18,7 @@ React 19 single-page application for the Haramaya University SIS, built with Vit
 Copy `.env.example` to `.env`.
 
 - Leave `VITE_API_BASE_URL` empty for same-origin API requests.
-- Set `VITE_DEV_API_PROXY_TARGET=http://localhost:5000` to proxy `/api` and `/uploads` through Vite during development.
+- The example `.env` sets `VITE_DEV_API_PROXY_TARGET=http://127.0.0.1:5000`, which proxies `/api` and `/uploads` through Vite during development.
 - Optionally set `VITE_DEV_PORT` (default `5173`) to change the Vite listener port; proxied requests use the backend's local allowlisted origin.
 - Configure backend CORS origins when using an absolute, cross-origin API URL.
 

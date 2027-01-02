@@ -98,7 +98,7 @@ npm install
 cp .env.example .env
 ```
 
-Set `VITE_DEV_API_PROXY_TARGET=http://localhost:5000` in `frontend/.env` when using the Vite development proxy, then run:
+The frontend example configures `VITE_DEV_API_PROXY_TARGET=http://127.0.0.1:5000` for the Vite development proxy. Then run:
 
 ```bash
 npm run dev

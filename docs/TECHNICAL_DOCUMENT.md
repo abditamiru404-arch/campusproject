@@ -53,7 +53,7 @@ MySQL environment settings are documented in `backend/.env.example`. The Windows
 For local development, set:
 
 ```dotenv
-VITE_DEV_API_PROXY_TARGET=http://localhost:5000
+VITE_DEV_API_PROXY_TARGET=http://127.0.0.1:5000
 ```
 
 The Vite proxy forwards `/api` and `/uploads` to the backend. Set `VITE_DEV_PORT` to change the Vite listener port; proxied requests use the backend's default local allowlisted origin. In production, use a same-origin deployment or configure both the frontend API URL and backend CORS allowlist.

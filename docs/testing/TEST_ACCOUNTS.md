@@ -54,7 +54,7 @@ Terminal 2:
 
 ```bash
 cd frontend
-# Set VITE_DEV_API_PROXY_TARGET=http://localhost:5000 in .env if not already set.
+# The example .env proxies through Vite to http://127.0.0.1:5000.
 npm run dev
 ```
 
