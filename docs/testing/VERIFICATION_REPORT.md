@@ -3,6 +3,10 @@
 Checked on 2027-01-02 against the local MySQL development database, backend,
 and Vite frontend.
 
+The full verification set was rerun after commit `d7ceed5`; the account seed,
+actor logins, GET route sweep, backend tests, and frontend verification all
+returned the results recorded below again.
+
 ## Account seed
 
 - Ran `npm run db:setup` twice. The second run kept the same seven actor
