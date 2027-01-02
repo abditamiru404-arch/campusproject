@@ -15,7 +15,6 @@
  * for, so each role can be exercised without hand-creating users:
  *
  *   admin             → Admin              (ROLE001)
- *   registrar         → Registrar          (ROLE004, college scope)
  *   centralregistrar  → central_registrar   (ROLE005, university scope)
  *   collegeregistrar  → college_registrar   (ROLE006, single college)
  *   departmenthead    → DepartmentHead      (ROLE007, head of DEP001)
@@ -162,8 +161,23 @@ const seed = async () => {
     return user;
   };
 
+  // The old generic `registrar` actor duplicated the college-scoped
+  // `collegeregistrar` account. Remove only its known seeded profile/account
+  // when upgrading an existing development database; leave custom accounts
+  // with the same username untouched if they do not match the seeded profile.
+  const legacyRegistrar = await User.findOne({ where: { username: "registrar" } });
+  if (legacyRegistrar) {
+    const legacyRegistrarProfile = await Registrar.findOne({
+      where: { registrar_id: "REG001", user_id: legacyRegistrar.user_id },
+    });
+    if (legacyRegistrarProfile) {
+      await legacyRegistrarProfile.destroy();
+      await legacyRegistrar.destroy();
+      console.log("Removed duplicate seeded college registrar account: registrar (REG001).");
+    }
+  }
+
   const adminUser = await upsertUser("admin", "Admin");
-  const registrarUser = await upsertUser("registrar", "Registrar");
   const facultyUser = await upsertUser("faculty", "Faculty");
   const studentUser = await upsertUser("student", "Student");
   const centralRegistrarUser = await upsertUser("centralregistrar", "central_registrar");
@@ -180,19 +194,6 @@ const seed = async () => {
       name: "System Administrator",
       email: "admin@haramaya.edu.et",
       contact_number: "+251911000001",
-    },
-  });
-
-  await Registrar.findOrCreate({
-    where: { user_id: registrarUser.user_id },
-    defaults: {
-      registrar_id: "REG001",
-      user_id: registrarUser.user_id,
-      scope_type: "COLLEGE",
-      college_id: college.college_id,
-      full_name: "College Registrar",
-      email: "registrar@haramaya.edu.et",
-      phone: "+251911000004",
     },
   });
 
@@ -289,7 +290,6 @@ const seed = async () => {
   console.log("\nTest accounts — one per actor (password: %s)", DEMO_PASSWORD);
   console.table([
     { username: "admin", role: "Admin", profile: "ADM001", landsOn: "/admin/Dashboard" },
-    { username: "registrar", role: "Registrar (college)", profile: "REG001", landsOn: "/registrar/dashboard" },
     { username: "centralregistrar", role: "central_registrar", profile: "REG002", landsOn: "/registrar/dashboard/central" },
     { username: "collegeregistrar", role: "college_registrar", profile: "REG003", landsOn: "/registrar/dashboard/college" },
     { username: "departmenthead", role: "DepartmentHead", profile: departmentHeadFaculty.faculty_id, landsOn: "/department-head/dashboard" },

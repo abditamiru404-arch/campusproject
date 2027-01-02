@@ -17,6 +17,10 @@ Express 5 REST API for the Haramaya University SIS. Local development, tests, an
 
 Copy `.env.example` to `.env` and edit the values locally.
 
+The example enables `LOCAL_DEV_DISABLE_RATE_LIMITS=true` for local page reloads
+and API checks. This setting only skips the API and login limits outside
+production; production always keeps both limits enabled.
+
 Important settings include:
 
 - `PORT`, `JWT_SECRET`, and optional `CLIENT_ORIGINS`.
@@ -76,7 +80,7 @@ The server binds to `0.0.0.0` and uses `PORT` or `5000` by default.
 
 ### Development actors
 
-`npm run db:setup` prints the seeded usernames and shared password. The default password is `Password@123`; set `DEV_SEED_PASSWORD` in `.env` before setup to choose another. Accounts include admin, central and college registrars, department head, faculty, student, and finance roles. The detailed account list is in [TEST_ACCOUNTS.md](../docs/testing/TEST_ACCOUNTS.md).
+`npm run db:setup` prints the seeded usernames and shared password. The default password is `Password@123`; set `DEV_SEED_PASSWORD` in `.env` before setup to choose another. Accounts include admin, central and college registrars, department head, faculty, student, and finance roles. The detailed account list is in [TEST_ACCOUNTS.md](../docs/testing/TEST_ACCOUNTS.md). The former generic `registrar` seed account duplicated the college registrar actor, so setup removes that known seeded account and keeps the separate central and college scoped accounts.
 
 ## API organization
 
@@ -99,3 +103,5 @@ npm test
 ```
 
 Tests run against fresh, uniquely named MySQL databases and remove only databases created by that test process. A reachable MySQL server and permissions to create and drop databases are required.
+
+See [VERIFICATION_REPORT.md](../docs/testing/VERIFICATION_REPORT.md) for the latest local account, route, and build check results.

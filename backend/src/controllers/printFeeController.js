@@ -8,6 +8,12 @@ import { Course } from "../model/Course.js";
 import PDFDocument from 'pdfkit';
 import { isAdminUser, isCentralRegistrar, isFinanceUser, isRegistrarUser, isStudentUser } from "../middleware/scopeMiddleware.js";
 
+const notFoundError = (message) => {
+  const error = new Error(message);
+  error.statusCode = 404;
+  return error;
+};
+
 const canManageReceipt = async (user, student) => {
   if (isAdminUser(user) || isFinanceUser(user) || isCentralRegistrar(user)) return true;
   if (!isRegistrarUser(user) || !user.college_id) return false;
@@ -35,13 +41,13 @@ const canManageReceipt = async (user, student) => {
 const getReceiptData = async (payment_id, course_id, requestingUser = null) => {
   // Fetch payment
   const payment = await FeePayment.findByPk(payment_id);
-  if (!payment) throw new Error("Payment not found");
+  if (!payment) throw notFoundError("Payment not found");
 
   // Fetch student
   const student = await Student.findOne({
     where: { student_id: payment.student_id, course_id }
   });
-  if (!student) throw new Error("Student not found or not in your course");
+  if (!student) throw notFoundError("Student not found or not in your course");
 
   // Students can only access their own receipts. Faculty and other instructional
   // roles must not be able to enumerate payments merely because they share a course.
@@ -68,7 +74,7 @@ const getReceiptData = async (payment_id, course_id, requestingUser = null) => {
   const feeStructure = await FeeStructure.findOne({
     where: { id: payment.fee_structure_id, course_id }
   });
-  if (!feeStructure) throw new Error("Fee structure not found");
+  if (!feeStructure) throw notFoundError("Fee structure not found");
 
   // Fetch ALL payments for this student and fee structure (to calculate total paid)
   const allPayments = await FeePayment.findAll({

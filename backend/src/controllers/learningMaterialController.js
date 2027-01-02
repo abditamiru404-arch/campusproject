@@ -314,24 +314,27 @@ export const deleteMaterial = async (req, res) => {
 //fetch the suject for the faculty 
 export const getFacultySubjectsByClass = async (req, res) => {
   try {
-    const { class_id } = req.query;
-    const faculty = await Faculty.findOne({where:{user_id : req.user.uid},
-        attributes:{
-            include:["faculty_id"]
-        }
-    });
-    const faculty_id = faculty.faculty_id;
+    if (!isFacultyUser(req.user)) {
+      return res.status(403).json({ success: false, message: 'Access denied: Faculty only' });
+    }
 
+    const { class_id } = req.query;
     if (!class_id) {
       return res.status(400).json({
+        success: false,
         message: "class_id is required"
       });
+    }
+
+    const faculty = await Faculty.findOne({ where: { user_id: req.user.uid } });
+    if (!faculty) {
+      return res.status(404).json({ success: false, message: 'Faculty profile not found' });
     }
 
     const subjects = await Timetable.findAll({
       where: {
         class_pk: class_id,
-        faculty_id: faculty_id
+        faculty_id: faculty.faculty_id
       },
       attributes: ["subject_id"],
       include: [

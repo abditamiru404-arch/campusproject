@@ -492,6 +492,13 @@ export const getExamsBySemesterYear = async (req, res) => {
 
     const { semester, academic_year } = req.query;
 
+    if (!semester || !academic_year) {
+      return res.status(400).json({
+        success: false,
+        message: "semester and academic_year are required",
+      });
+    }
+
     const exams = await Exam.findAll({
       where: {
         semester,

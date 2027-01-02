@@ -1,0 +1,46 @@
+# Local verification report
+
+Checked on 2027-01-02 against the local MySQL development database, backend,
+and Vite frontend.
+
+## Account seed
+
+- Ran `npm run db:setup` twice. The second run kept the same seven actor
+  accounts and did not recreate the old generic `registrar` account.
+- The app registrar table now has two seeded accounts: `centralregistrar`
+  (`CENTRAL`) and `collegeregistrar` (`COLLEGE`).
+- Logged in through the frontend proxy as all seven documented actors with the
+  development seed password; all seven logins returned HTTP 200.
+
+## API reachability
+
+- Parsed the backend router registrations and checked all 118 registered GET
+  route patterns through the Vite proxy as each seeded actor: 826 requests.
+- Responses: 230 HTTP 200, 67 HTTP 400, 427 HTTP 403, and 102 HTTP 404.
+- There were no HTTP 429, HTTP 5xx, or transport failures. The 400 responses
+  cover omitted required query fields; the 403 responses cover role guards;
+  the 404 responses mostly use placeholder IDs that do not exist in the seed.
+- This was a read-only GET smoke pass. It did not submit POST, PUT, PATCH, or
+  DELETE requests, which may change data.
+
+## Automated checks
+
+- From `backend/`, `npm test` passed. Each backend test file uses a fresh
+  temporary MySQL database that the runner drops after that file finishes.
+- `frontend/npm run verify`: passed, including lint, route audit, frontend
+  tests, actor routing checks, page render smoke test, and production build.
+- Frontend route audit checked 93 route paths, 83 lazy imports, and 84 page
+  files without broken imports, duplicate paths, or dead sidebar links.
+- Actor routing checks passed 36/36; all 84 page modules rendered.
+- ESLint reported existing React hook dependency warnings. The production
+  build completed and reported one bundle chunk above 500 kB.
+
+## Fixed during this pass
+
+- `/api/marks/exams` now returns HTTP 400 when `semester` or `academic_year`
+  is missing instead of passing an undefined filter to Sequelize.
+- `/api/learning-materials/subject` now checks faculty access and the faculty
+  profile before reading it, so non-faculty and missing-profile requests get
+  403/404 responses instead of HTTP 500.
+- Missing fee payments, students, or fee structures now return HTTP 404 from
+  the receipt routes rather than HTTP 500.

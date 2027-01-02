@@ -11,7 +11,6 @@ Password@123
 | Username | Role | Landing page | Purpose |
 | --- | --- | --- | --- |
 | `admin` | `Admin` | `/admin/Dashboard` | Administration and governance |
-| `registrar` | `Registrar` | `/registrar/dashboard` | College-scoped registrar workflow |
 | `centralregistrar` | `central_registrar` | `/registrar/dashboard/central` | University-wide registrar workflow |
 | `collegeregistrar` | `college_registrar` | `/registrar/dashboard/college` | Single-college registrar workflow |
 | `departmenthead` | `DepartmentHead` | `/department-head/dashboard` | Department-scoped workflow |
@@ -27,7 +26,7 @@ From `backend/`:
 npm run db:setup
 ```
 
-This creates any missing tables and seeds the eight actor accounts plus sample SIS data. It can be rerun without dropping existing tables. To recreate a disposable development schema:
+This creates any missing tables and seeds the seven actor accounts plus sample SIS data. It can be rerun without dropping existing tables. To recreate a disposable development schema:
 
 ```bash
 npm run db:reset:dev
