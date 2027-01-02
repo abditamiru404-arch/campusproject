@@ -10,6 +10,11 @@ verification all returned the results recorded below again.
 The development seed was rerun on 2027-01-03. All seven seeded actors logged
 in successfully and `/api/auth/me` returned each expected role.
 
+The presentation seed was subsequently rerun against the existing MySQL
+database. It reported the same seven accounts as updated, printed the college,
+department, course, student, and active term records, and completed without
+duplicate-account errors. All seven logins still returned HTTP 200.
+
 ## Account seed
 
 - Ran `npm run db:setup` twice. The second run kept the same seven actor

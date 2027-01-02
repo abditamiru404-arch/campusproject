@@ -67,6 +67,7 @@ const DEMO_ROLE_IDS = {
   // Name kept as `FinanceOfficer`: `MANAGER_ROLES` in costSharingController.
   FinanceOfficer: "ROLE008",
 };
+const seededAccounts = [];
 
 const seed = async () => {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
@@ -127,6 +128,18 @@ const seed = async () => {
       duration: "4",
     }));
 
+  await department.update({
+    department_code: "CS",
+    college_id: college.college_id,
+    department_name: departmentName,
+    is_active: true,
+  });
+  await course.update({
+    department_id: department.department_id,
+    course_name: courseName,
+    duration: "4",
+  });
+
   const roles = {};
   const roleColumns = await sequelize.getQueryInterface().describeTable(Role.getTableName());
   for (const [roleName, roleId] of Object.entries(DEMO_ROLE_IDS)) {
@@ -152,16 +165,25 @@ const seed = async () => {
   }
 
   const upsertUser = async (username, roleName) => {
-    const [user] = await User.findOrCreate({
+    const values = {
+      username,
+      password: passwordHash,
+      role_id: roles[roleName].role_id,
+      status: "active",
+    };
+    const [user, created] = await User.findOrCreate({
       where: { username },
-      defaults: {
-        username,
-        password: passwordHash,
-        role_id: roles[roleName].role_id,
-        status: "active",
-      },
+      defaults: values,
     });
+    if (!created) await user.update(values);
+    seededAccounts.push({ username, role: roleName, status: created ? "created" : "updated" });
     return user;
+  };
+
+  const upsertProfile = async (Model, where, values) => {
+    const [profile, created] = await Model.findOrCreate({ where, defaults: values });
+    if (!created) await profile.update(values);
+    return profile;
   };
 
   // The old generic `registrar` actor duplicated the college-scoped
@@ -188,117 +210,108 @@ const seed = async () => {
   const departmentHeadUser = await upsertUser("departmenthead", "DepartmentHead");
   const financeUser = await upsertUser("finance", "FinanceOfficer");
 
-  await Admin.findOrCreate({
-    where: { user_id: adminUser.user_id },
-    defaults: {
-      admin_id: "ADM001",
-      user_id: adminUser.user_id,
-      course_id: course.course_id,
-      name: "System Administrator",
-      email: "admin@haramaya.edu.et",
-      contact_number: "+251911000001",
-    },
+  await upsertProfile(Admin, { user_id: adminUser.user_id }, {
+    admin_id: "ADM001",
+    user_id: adminUser.user_id,
+    course_id: course.course_id,
+    name: "System Administrator",
+    email: "admin@haramaya.edu.et",
+    contact_number: "+251911000001",
   });
 
   // Central and college registrar profiles, so the scope-aware pages have data.
-  await Registrar.findOrCreate({
-    where: { user_id: centralRegistrarUser.user_id },
-    defaults: {
-      registrar_id: "REG002",
-      user_id: centralRegistrarUser.user_id,
-      scope_type: "CENTRAL",
-      // The model rejects a university-wide registrar bound to one college.
-      college_id: null,
-      full_name: "Central Registrar",
-      email: "central.registrar.dev@local.test",
-      phone: "+251911000005",
-    },
+  await upsertProfile(Registrar, { user_id: centralRegistrarUser.user_id }, {
+    registrar_id: "REG002",
+    user_id: centralRegistrarUser.user_id,
+    scope_type: "CENTRAL",
+    // The model rejects a university-wide registrar bound to one college.
+    college_id: null,
+    full_name: "Central Registrar",
+    email: "central.registrar.dev@local.test",
+    phone: "+251911000005",
   });
 
-  await Registrar.findOrCreate({
-    where: { user_id: collegeRegistrarUser.user_id },
-    defaults: {
-      registrar_id: "REG003",
-      user_id: collegeRegistrarUser.user_id,
-      scope_type: "COLLEGE",
-      college_id: college.college_id,
-      full_name: "College Registrar (test)",
-      email: "college.registrar@haramaya.edu.et",
-      phone: "+251911000006",
-    },
+  await upsertProfile(Registrar, { user_id: collegeRegistrarUser.user_id }, {
+    registrar_id: "REG003",
+    user_id: collegeRegistrarUser.user_id,
+    scope_type: "COLLEGE",
+    college_id: college.college_id,
+    full_name: "College Registrar (test)",
+    email: "college.registrar@haramaya.edu.et",
+    phone: "+251911000006",
   });
 
-  const faculty = await Faculty.findOrCreate({
-    where: { user_id: facultyUser.user_id },
-    defaults: {
-      faculty_id: "FAC001",
-      user_id: facultyUser.user_id,
-      course_id: course.course_id,
-      name: "Dr. Faculty Member",
-      email: "faculty@haramaya.edu.et",
-      phone: "+251911000002",
-    },
-  }).then(([row]) => row);
+  const faculty = await upsertProfile(Faculty, { user_id: facultyUser.user_id }, {
+    faculty_id: "FAC001",
+    user_id: facultyUser.user_id,
+    course_id: course.course_id,
+    name: "Dr. Faculty Member",
+    email: "faculty@haramaya.edu.et",
+    phone: "+251911000002",
+  });
 
   // Department Head profile: the login branch resolves `head_department_id`
   // through `Department.head_faculty_id`, so the department must point at this
   // faculty row for the scope middleware to accept the session.
-  const departmentHeadFaculty = await Faculty.findOrCreate({
-    where: { user_id: departmentHeadUser.user_id },
-    defaults: {
-      faculty_id: "FAC002",
-      user_id: departmentHeadUser.user_id,
-      course_id: course.course_id,
-      name: "Dr. Department Head",
-      email: "department.head@haramaya.edu.et",
-      phone: "+251911000007",
-    },
-  }).then(([row]) => row);
+  const departmentHeadFaculty = await upsertProfile(Faculty, { user_id: departmentHeadUser.user_id }, {
+    faculty_id: "FAC002",
+    user_id: departmentHeadUser.user_id,
+    course_id: course.course_id,
+    name: "Dr. Department Head",
+    email: "department.head@haramaya.edu.et",
+    phone: "+251911000007",
+  });
 
   await Department.update(
     { head_faculty_id: departmentHeadFaculty.faculty_id },
     { where: { department_id: department.department_id } },
   );
 
-  await Student.findOrCreate({
-    where: { user_id: studentUser.user_id },
-    defaults: {
-      student_id: "STU001",
-      user_id: studentUser.user_id,
-      department_id: department.department_id,
-      course_id: course.course_id,
-      name: "Sample Student",
-      dob: "2004-01-15",
-      gender: "Male",
-      email: "student@haramaya.edu.et",
-      admission_year: 2022,
-      year_of_study: "FY",
-      academic_status: "Active",
-    },
+  const sampleStudent = await upsertProfile(Student, { user_id: studentUser.user_id }, {
+    student_id: "STU001",
+    user_id: studentUser.user_id,
+    department_id: department.department_id,
+    course_id: course.course_id,
+    name: "Sample Student",
+    dob: "2004-01-15",
+    gender: "Male",
+    email: "student@haramaya.edu.et",
+    admission_year: 2022,
+    year_of_study: "FY",
+    academic_status: "Active",
   });
 
   // One active term, so term-gated screens have something to read.
-  await Semester.findOrCreate({
-    where: { academic_year: "2026-2027", term: "Fall" },
-    defaults: {
-      academic_year: "2026-2027",
-      term: "Fall",
-      start_date: "2026-09-14",
-      end_date: "2027-01-22",
-      add_drop_deadline: "2026-09-28",
-      is_active: true,
-    },
+  const activeSemester = await upsertProfile(Semester, { academic_year: "2026-2027", term: "Fall" }, {
+    academic_year: "2026-2027",
+    term: "Fall",
+    start_date: "2026-09-14",
+    end_date: "2027-01-22",
+    add_drop_deadline: "2026-09-28",
+    is_active: true,
   });
 
-  console.log("\nTest accounts — one per actor (password: %s)", DEMO_PASSWORD);
+  console.log("\nDevelopment accounts — seeded records refreshed (password: %s)", DEMO_PASSWORD);
   console.table([
-    { username: "admin", role: "Admin", profile: "ADM001", landsOn: "/admin/Dashboard" },
-    { username: "centralregistrar", role: "central_registrar", profile: "REG002", landsOn: "/registrar/dashboard/central" },
-    { username: "collegeregistrar", role: "college_registrar", profile: "REG003", landsOn: "/registrar/dashboard/college" },
-    { username: "departmenthead", role: "DepartmentHead", profile: departmentHeadFaculty.faculty_id, landsOn: "/department-head/dashboard" },
-    { username: "faculty", role: "Faculty", profile: faculty.faculty_id, landsOn: "/faculty/dashboard" },
-    { username: "student", role: "Student", profile: "STU001", landsOn: "/student/dashboard" },
-    { username: "finance", role: "FinanceOfficer", profile: "(none — cost-sharing only)", landsOn: "/finance/dashboard" },
+    { ...seededAccounts.find((account) => account.username === "admin"), profile: "ADM001", landsOn: "/admin/Dashboard" },
+    { ...seededAccounts.find((account) => account.username === "centralregistrar"), profile: "REG002", landsOn: "/registrar/dashboard/central" },
+    { ...seededAccounts.find((account) => account.username === "collegeregistrar"), profile: "REG003", landsOn: "/registrar/dashboard/college" },
+    { ...seededAccounts.find((account) => account.username === "departmenthead"), profile: departmentHeadFaculty.faculty_id, landsOn: "/department-head/dashboard" },
+    { ...seededAccounts.find((account) => account.username === "faculty"), profile: faculty.faculty_id, landsOn: "/faculty/dashboard" },
+    { ...seededAccounts.find((account) => account.username === "student"), profile: "STU001", landsOn: "/student/dashboard" },
+    { ...seededAccounts.find((account) => account.username === "finance"), profile: "(none — cost-sharing only)", landsOn: "/finance/dashboard" },
+  ]);
+  console.log("\nPresentation records refreshed");
+  console.table([
+    { type: "College", id: college.college_id, name: college.college_name },
+    { type: "Department", id: department.department_id, name: department.department_name },
+    { type: "Course", id: course.course_id, name: course.course_name },
+    { type: "Student", id: sampleStudent.student_id, name: sampleStudent.name },
+    {
+      type: "Active term",
+      id: `${activeSemester.academic_year} ${activeSemester.term}`,
+      name: `${activeSemester.start_date} to ${activeSemester.end_date}`,
+    },
   ]);
   console.log("See docs/testing/TEST_ACCOUNTS.md for what each actor can reach.");
 };
@@ -364,7 +377,7 @@ const run = async () => {
         console.log(`Creating ${missingModels.length} missing model table(s)…`);
         for (const model of missingModels) await model.sync();
       } else {
-        console.log("All model tables already exist; leaving existing schema and data unchanged.");
+        console.log("All model tables already exist; leaving the schema unchanged.");
       }
     }
     console.log("Schema ready.");
@@ -375,7 +388,7 @@ const run = async () => {
     // the phase-1..3 service tests and by the newer dashboards.
     if (!skipPhase1) {
       console.log("\nSeeding the 3NF demo dataset (seedPhase1)…");
-      await seedPhase1({ sync: false });
+      await seedPhase1({ sync: false, password: DEMO_PASSWORD });
     }
     console.log(`\nMySQL database ready: ${dbInfo.database} at ${dbInfo.host}`);
   } catch (error) {

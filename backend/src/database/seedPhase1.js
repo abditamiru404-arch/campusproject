@@ -18,10 +18,13 @@ import {
   TermAcademicSummary,
 } from "../models/index.js";
 
-export const seedPhase1 = async ({ sync = true } = {}) => {
+export const seedPhase1 = async ({
+  sync = true,
+  password = process.env.DEV_SEED_PASSWORD || "Password@123",
+} = {}) => {
   if (sync) await sequelize.sync();
 
-  const passwordHash = await bcrypt.hash("Password@123", 10);
+  const passwordHash = await bcrypt.hash(password, 10);
 
   return sequelize.transaction(async (t) => {
     // 1. Roles
@@ -168,11 +171,12 @@ export const seedPhase1 = async ({ sync = true } = {}) => {
 
     // 5. Users (with Role-Consistent Scope)
     const ensureUser = async (attrs) => {
-      const [u] = await User.findOrCreate({
+      const [u, created] = await User.findOrCreate({
         where: { username: attrs.username },
         defaults: attrs,
         transaction: t,
       });
+      if (!created) await u.update(attrs, { transaction: t });
       return u;
     };
 

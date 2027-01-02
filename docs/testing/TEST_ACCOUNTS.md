@@ -38,7 +38,14 @@ To seed the base actor accounts without the optional 3NF demo dataset:
 npm run db:setup -- --skip-phase1
 ```
 
-The seeder uses `findOrCreate` for its rows. Re-running it does not intentionally overwrite existing records.
+The development seeder is safe to rerun without dropping the database. It refreshes
+the fixed demo accounts (`admin`, `centralregistrar`, `collegeregistrar`,
+`departmenthead`, `faculty`, `student`, and `finance`) with the configured demo
+password, active status, and expected role. It also refreshes their demo profiles,
+the sample college, department, course, and active term. Other application data is
+left in place. The output lists each account as created or updated so you can see
+what the seed did before a presentation. The optional SIS sample accounts use
+the same `DEV_SEED_PASSWORD` and refresh their role and password too.
 
 ## Run the applications
 
