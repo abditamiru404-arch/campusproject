@@ -7,6 +7,9 @@ The full verification set was rerun on 2027-01-02 after the college rename;
 the account seed, actor logins, GET route sweep, backend tests, and frontend
 verification all returned the results recorded below again.
 
+The development seed was rerun on 2027-01-03. All seven seeded actors logged
+in successfully and `/api/auth/me` returned each expected role.
+
 ## Account seed
 
 - Ran `npm run db:setup` twice. The second run kept the same seven actor
