@@ -222,7 +222,6 @@ const buildRegistrarNavigation = (dashboardPath) => {
         item(isCentral ? "Colleges & Terms" : "Departments & Terms", `${dashboardPath}?tab=colleges`, Landmark),
         item("Departments", `${dashboardPath}/ManageDepartmentsAdmin`, Building2),
         item("Academic Terms", `${dashboardPath}/ManageSemestersAdmin`, CalendarDays),
-        item("Sections", `${dashboardPath}/ManageSectionsAdmin`, BookMarked),
       ],
     },
     {

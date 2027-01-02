@@ -29,6 +29,9 @@ verification all returned the results recorded below again.
   the 404 responses mostly use placeholder IDs that do not exist in the seed.
 - This was a read-only GET smoke pass. It did not submit POST, PUT, PATCH, or
   DELETE requests, which may change data.
+- Separately sent safe, empty/minimal Admin-only write requests as both
+  registrar actors. Department create/update, section create, and term
+  create/update all returned HTTP 403 before changing data.
 
 ## Automated checks
 
@@ -38,7 +41,8 @@ verification all returned the results recorded below again.
   tests, actor routing checks, page render smoke test, and production build.
 - Frontend route audit checked 93 route paths, 83 lazy imports, and 84 page
   files without broken imports, duplicate paths, or dead sidebar links.
-- Actor routing checks passed 36/36; all 84 page modules rendered.
+- Actor routing and visible-permission checks passed 33/33; all 84 page
+  modules rendered.
 - ESLint reported existing React hook dependency warnings. The production
   build completed and reported one bundle chunk above 500 kB.
 
@@ -51,3 +55,8 @@ verification all returned the results recorded below again.
   403/404 responses instead of HTTP 500.
 - Missing fee payments, students, or fee structures now return HTTP 404 from
   the receipt routes rather than HTTP 500.
+- Registrar pages no longer show Admin-only department create/edit/delete or
+  term create/edit controls. Registrars retain the term activate/close actions
+  their backend role allows. The Admin-only section management page is no
+  longer linked or routed in the registrar panel; its inert edit/delete icons
+  were removed from the Admin page as well.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../../api/axios";
 import DashboardChildPageTemplate from "../../ui/Templates/DashboardChildPageTemplate";
 import { useToast } from "../../context/ToastContext";
-import { Layers, PlusCircle, Edit, Delete } from "lucide-react";
+import { Layers, PlusCircle } from "lucide-react";
 import { getApiErrorMessage } from "../../utils/apiError.js";
 
 const ManageSectionsAdmin = () => {
@@ -244,10 +244,6 @@ const ManageSectionsAdmin = () => {
                     </td>
                     <td className="px-4 py-3 text-xs font-semibold text-[var(--text-primary)]">
                       {s.enrolled_count} / {s.capacity}
-                    </td>
-                    <td className="px-4 py-3 text-[var(--text-primary)] flex items-center gap-2">
-                      <Edit className="w-4 h-4 text-indigo-500 hover:text-indigo-600" />
-                      <Delete className="w-4 h-4 text-red-500 hover:text-red-600" />
                     </td>
                   </tr>
                 ))}

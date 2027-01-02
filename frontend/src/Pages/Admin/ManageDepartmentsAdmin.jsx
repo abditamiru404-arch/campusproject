@@ -5,8 +5,11 @@ import { useToast } from "../../context/ToastContext";
 import { useConfirm } from "../../context/ConfirmContext";
 import { Building2, PlusCircle, Edit, Delete } from "lucide-react";
 import { getApiErrorMessage } from "../../utils/apiError.js";
+import { getUserRole } from "../../utils/auth.js";
+import { isAdminRole } from "../../utils/roles.js";
 
 const ManageDepartmentsAdmin = () => {
+  const canManageDepartments = isAdminRole(getUserRole());
   const [departments, setDepartments] = useState([]);
   const [colleges, setColleges] = useState([]);
   const [faculties, setFaculties] = useState([]);
@@ -147,9 +150,12 @@ const ManageDepartmentsAdmin = () => {
   return (
     <DashboardChildPageTemplate
       title="Academic Departments"
-      desc="Create academic departments under colleges and assign department heads."
+      desc={canManageDepartments
+        ? "Create academic departments under colleges and assign department heads."
+        : "View departments within your registrar scope."}
       width="max-w-5xl"
     >
+      {canManageDepartments && (
       <form
         onSubmit={handleCreate}
         className="bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl p-6 mb-6 shadow-sm"
@@ -246,6 +252,7 @@ const ManageDepartmentsAdmin = () => {
           </button>
         </div>
       </form>
+      )}
 
       {/* Cascading College Filter */}
       <div className="mb-4 flex items-center justify-between gap-4">
@@ -294,6 +301,7 @@ const ManageDepartmentsAdmin = () => {
                   <th className="px-4 py-3">College</th>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Department Head</th>
+                  {canManageDepartments && <th className="px-4 py-3">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-color)]">
@@ -312,7 +320,7 @@ const ManageDepartmentsAdmin = () => {
                     <td className="px-4 py-3 text-[var(--text-muted)]">
                       {d.DepartmentHead ? `${d.DepartmentHead.name} (${d.DepartmentHead.faculty_id})` : "Unassigned"}
                     </td>
-                    <td className="px-4 py-3 text-[var(--text-primary)] flex items-center gap-2">
+                    {canManageDepartments && <td className="px-4 py-3 text-[var(--text-primary)] flex items-center gap-2">
                       <button
                         type="button"
                         className="ui-btn ui-btn-secondary ui-btn-sm"
@@ -329,7 +337,7 @@ const ManageDepartmentsAdmin = () => {
                       >
                         <Delete size={13} aria-hidden="true" /> Delete
                       </button>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -338,7 +346,7 @@ const ManageDepartmentsAdmin = () => {
         )}
       </div>
 
-      {updateModal.isOpen && (
+      {canManageDepartments && updateModal.isOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="presentation"

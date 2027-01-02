@@ -43,6 +43,9 @@ export const normalizeRole = (role) => {
   return ALIASES[key] || ALIASES[key.replace(/_/g, "")] || key;
 };
 
+/** True when this actor may use system-administration controls in the UI. */
+export const isAdminRole = (role) => normalizeRole(role) === ROLES.ADMIN;
+
 /** Human-readable label for any role variant. */
 export const getRoleLabel = (role) => {
   switch (normalizeRole(role)) {

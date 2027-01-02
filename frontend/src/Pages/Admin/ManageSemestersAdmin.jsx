@@ -10,6 +10,8 @@ import useAsyncData from "../../hooks/useAsyncData";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { useToast } from "../../context/ToastContext";
 import { useConfirm } from "../../context/ConfirmContext";
+import { getUserRole } from "../../utils/auth.js";
+import { isAdminRole } from "../../utils/roles.js";
 
 /** Academic term management using the semester API and explicit close semantics. */
 const TERM_OPTIONS = ["Fall", "Spring", "Summer"];
@@ -23,6 +25,7 @@ const emptyForm = () => ({
 });
 
 const ManageSemestersAdmin = () => {
+  const canEditTerms = isAdminRole(getUserRole());
   const { showToast } = useToast();
   const { showConfirm } = useConfirm();
 
@@ -159,14 +162,14 @@ const ManageSemestersAdmin = () => {
       className: "whitespace-nowrap",
       render: (term) => (
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
+          {canEditTerms && <button
             type="button"
             className="ui-btn ui-btn-secondary ui-btn-sm"
             onClick={() => setEditing({ ...term })}
             disabled={actionId === term.semester_id}
           >
             Edit
-          </button>
+          </button>}
           {term.is_active ? (
             <button
               type="button"
@@ -194,7 +197,9 @@ const ManageSemestersAdmin = () => {
   return (
     <DashboardChildPageTemplate
       title="Academic terms"
-      desc="Create terms, publish add/drop deadlines and control which term is active."
+      desc={canEditTerms
+        ? "Create terms, publish add/drop deadlines and control which term is active."
+        : "View academic terms and control which term is active."}
       width="max-w-6xl"
     >
       <div className="space-y-4">
@@ -220,6 +225,7 @@ const ManageSemestersAdmin = () => {
         </section>
 
         {/* Create / edit */}
+        {canEditTerms && (
         <section className="ui-card ui-card-pad">
           <h2 className="ui-section-title">
             {editing ? `Edit ${editing.academic_year} · ${editing.term}` : "Create academic term"}
@@ -327,6 +333,7 @@ const ManageSemestersAdmin = () => {
             </div>
           </form>
         </section>
+        )}
 
         {/* List */}
         <section>
@@ -347,7 +354,9 @@ const ManageSemestersAdmin = () => {
             <div className="ui-card">
               <EmptyState
                 title="No academic terms yet"
-                description="Create the first term above so that registration, attendance and grading can be scheduled."
+                description={canEditTerms
+                  ? "Create the first term above so that registration, attendance and grading can be scheduled."
+                  : "An administrator needs to create the first academic term."}
                 action={null}
               />
             </div>
@@ -377,13 +386,13 @@ const ManageSemestersAdmin = () => {
                     Add/drop deadline: {term.add_drop_deadline || "—"}
                   </p>
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    <button
+                    {canEditTerms && <button
                       type="button"
                       className="ui-btn ui-btn-secondary ui-btn-sm"
                       onClick={() => setEditing({ ...term })}
                     >
                       Edit
-                    </button>
+                    </button>}
                     {term.is_active ? (
                       <button
                         type="button"

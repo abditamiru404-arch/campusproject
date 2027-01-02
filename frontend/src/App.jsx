@@ -479,7 +479,6 @@ const router = createBrowserRouter([
       { path: "notifications", element: <NotificationPage /> },
       { path: "ManageDepartmentsAdmin", element: <ManageDepartmentsAdmin /> },
       { path: "ManageSemestersAdmin", element: <ManageSemestersAdmin /> },
-      { path: "ManageSectionsAdmin", element: <ManageSectionsAdmin /> },
       { path: "Classroom", element: <Classroom /> },
       { path: "ChangeCredentials", element: <ChangeCredentials /> },
       { path: "CostSharingDashboard", element: <CostSharingDashboard /> },

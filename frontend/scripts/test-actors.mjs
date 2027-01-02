@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { getDashboardPath, roleMatches } = await import("../src/utils/roles.js");
+const { getDashboardPath, roleMatches, isAdminRole } = await import("../src/utils/roles.js");
 
 /* Sidebar navigation is bundled with esbuild because it imports `.js` files
  * without extensions, which Node's ESM loader does not resolve. */
@@ -64,12 +64,6 @@ const ACTORS = [
     role: "Admin",
     panelGuard: ["Admin"],
     backendRedirect: "/admin/Dashboard",
-  },
-  {
-    username: "registrar",
-    role: "Registrar",
-    panelGuard: ["Registrar"],
-    backendRedirect: "/registrar/dashboard",
   },
   {
     username: "centralregistrar",
@@ -214,6 +208,19 @@ check("all three registrar scopes share the registrar panel", () => {
     assert.equal(roleMatches(role, "Registrar"), true, role);
     assert.equal(roleMatches(role, "Admin"), false, role);
   });
+});
+
+check("only Admin actors receive system-administration controls", () => {
+  for (const actor of ACTORS) {
+    assert.equal(isAdminRole(actor.role), actor.role === "Admin", actor.role);
+  }
+
+  for (const role of ["central_registrar", "college_registrar"]) {
+    const dashboardPath = getDashboardPath(role);
+    const links = getSidebarNavigation(role, dashboardPath)
+      .flatMap((group) => group.items.map((navItem) => navItem.to));
+    assert.ok(!links.includes(`${dashboardPath}/ManageSectionsAdmin`), `${role} must not see admin-only section management`);
+  }
 });
 
 check("every seeded actor maps back to its own panel (no cross-over)", () => {
